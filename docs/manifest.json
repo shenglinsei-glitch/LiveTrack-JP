@@ -1,7 +1,7 @@
 {
-  "name": "LiveTrack JP",
-  "short_name": "LiveTrack",
-  "description": "ライブ情報を効率的に追跡",
+  "name": "FaveArchive",
+  "short_name": "FaveArchive",
+  "description": "お気に入りの予定・作品をまとめて管理",
   "start_url": "/LiveTrack-JP/",
   "display": "standalone",
   "background_color": "#F9FAFB",
@@ -19,5 +19,6 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/LiveTrack-JP/"
 }
