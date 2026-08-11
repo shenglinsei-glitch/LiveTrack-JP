@@ -29,6 +29,7 @@ import { theme } from '@/components/common/theme';
 import { getDueAction, autoAdvanceConcertStatus, autoAdvanceMovieStatus, prepareFullDataForExport, migrateAlbumImagesToIndexedDB, migrateExhibitionImagesToIndexedDB } from '@/domain/logic';
 import dayjs from 'dayjs';
 import { deriveGachaStatus } from '@/utils/gacha';
+import { getFormalNotificationSettings, syncScheduledPushReminders } from '@/utils/notificationSchedule';
 
 type NavContext = {
   path: PageId;
@@ -165,6 +166,17 @@ export default function App() {
   useEffect(() => { safeSave(STORAGE_KEYS.DISPLAY_SETTINGS, displaySettings); }, [displaySettings]);
   useEffect(() => { safeSave(STORAGE_KEYS.ARTIST_SORT, artistSortMode); }, [artistSortMode]);
   useEffect(() => { safeSave(STORAGE_KEYS.CONCERT_SORT, concertSortMode); }, [concertSortMode]);
+
+  // Keep the server-side reminder list aligned with LocalStorage data.
+  // This stays silent when Push is not configured/registered.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      syncScheduledPushReminders(artists, movies, exhibitions, getFormalNotificationSettings()).catch((error) => {
+        console.warn('Notification reminder sync failed:', error);
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [artists, movies, exhibitions]);
 
   useEffect(() => {
     // One-time migration on startup to move images to IndexedDB
@@ -797,6 +809,9 @@ export default function App() {
         return (
           <NotificationSettingsPage
             onBack={() => setNav({ path: 'HOME' })}
+            artists={artists}
+            movies={movies}
+            exhibitions={exhibitions}
           />
         );
 

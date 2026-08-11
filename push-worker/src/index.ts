@@ -23,6 +23,16 @@ type SubscribeBody = {
   subscription?: StoredSubscription;
 };
 
+type StoredReminder = {
+  id: string;
+  eventAt: number;
+  notifyAt: number;
+  title: string;
+  body: string;
+  url?: string;
+  category?: string;
+};
+
 type DelayedPushState = {
   deviceToken: string;
 };
@@ -49,6 +59,7 @@ const corsHeaders = (request: Request, env: Env): HeadersInit => {
 };
 
 const subscriptionKey = (deviceToken: string) => `subscription:${deviceToken}`;
+const reminderKey = (deviceToken: string) => `reminders:${deviceToken}`;
 
 const configureVapid = (env: Env) => {
   webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
@@ -57,8 +68,7 @@ const configureVapid = (env: Env) => {
 const sendPushToDevice = async (
   env: Env,
   deviceToken: string,
-  body: string,
-  tag: string,
+  payload: { title: string; body: string; tag: string; url?: string },
 ) => {
   const subscription = await env.PUSH_SUBSCRIPTIONS.get<StoredSubscription>(
     subscriptionKey(deviceToken),
@@ -72,16 +82,17 @@ const sendPushToDevice = async (
     await webpush.sendNotification(
       subscription,
       JSON.stringify({
-        title: 'FaveArchive',
-        body,
-        tag,
-        url: 'https://shenglinsei-glitch.github.io/LiveTrack-JP/',
+        title: payload.title,
+        body: payload.body,
+        tag: payload.tag,
+        url: payload.url || 'https://shenglinsei-glitch.github.io/LiveTrack-JP/',
       }),
     );
   } catch (error: unknown) {
     const statusCode = error instanceof webpush.WebPushError ? error.statusCode : 500;
     if (statusCode === 404 || statusCode === 410) {
       await env.PUSH_SUBSCRIPTIONS.delete(subscriptionKey(deviceToken));
+      await env.PUSH_SUBSCRIPTIONS.delete(reminderKey(deviceToken));
     }
     throw error;
   }
@@ -113,17 +124,65 @@ export class DelayedPush {
     if (!pending?.deviceToken) return;
 
     try {
-      await sendPushToDevice(
-        this.env,
-        pending.deviceToken,
-        'FaveArchiveを閉じた状態でも通知を受信できました。',
-        'favearchive-delayed-test',
-      );
+      await sendPushToDevice(this.env, pending.deviceToken, {
+        title: 'FaveArchive',
+        body: 'FaveArchiveを閉じた状態でも通知を受信できました。',
+        tag: 'favearchive-delayed-test',
+      });
     } finally {
       await this.state.storage.delete('pending');
     }
   }
 }
+
+const processScheduledReminders = async (env: Env) => {
+  const now = Date.now();
+  const staleBefore = now - 10 * 60_000;
+  let cursor: string | undefined;
+
+  do {
+    const page = await env.PUSH_SUBSCRIPTIONS.list({ prefix: 'reminders:', cursor, limit: 100 });
+    cursor = page.list_complete ? undefined : page.cursor;
+
+    for (const key of page.keys) {
+      const deviceToken = key.name.slice('reminders:'.length);
+      const reminders = await env.PUSH_SUBSCRIPTIONS.get<StoredReminder[]>(key.name, 'json');
+      if (!Array.isArray(reminders) || reminders.length === 0) {
+        await env.PUSH_SUBSCRIPTIONS.delete(key.name);
+        continue;
+      }
+
+      const remaining: StoredReminder[] = [];
+      for (const item of reminders) {
+        if (!item || !Number.isFinite(item.notifyAt)) continue;
+
+        if (item.notifyAt <= now && item.notifyAt >= staleBefore) {
+          try {
+            await sendPushToDevice(env, deviceToken, {
+              title: item.title || 'FaveArchive',
+              body: item.body || '予定の時間です。',
+              tag: `favearchive-${item.id}`,
+              url: item.url,
+            });
+          } catch (error) {
+            console.error('Scheduled push failed:', key.name, item.id, error);
+            // 一時的な送信失敗なら次回Cronで再試行できるよう少しだけ残す。
+            if (item.notifyAt >= staleBefore) remaining.push(item);
+          }
+        } else if (item.notifyAt > now) {
+          remaining.push(item);
+        }
+        // 10分以上古い通知は送信せず破棄する。
+      }
+
+      if (remaining.length > 0) {
+        await env.PUSH_SUBSCRIPTIONS.put(key.name, JSON.stringify(remaining));
+      } else {
+        await env.PUSH_SUBSCRIPTIONS.delete(key.name);
+      }
+    }
+  } while (cursor);
+};
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -148,6 +207,36 @@ export default {
       }
       await env.PUSH_SUBSCRIPTIONS.put(subscriptionKey(body.deviceToken), JSON.stringify(body.subscription));
       return json({ ok: true }, 200, cors);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/sync-reminders') {
+      const body = (await request.json()) as { deviceToken?: string; reminders?: StoredReminder[] };
+      if (!body.deviceToken || !Array.isArray(body.reminders)) {
+        return json({ ok: false, error: 'Invalid reminder payload.' }, 400, cors);
+      }
+      const subscription = await env.PUSH_SUBSCRIPTIONS.get(subscriptionKey(body.deviceToken));
+      if (!subscription) return json({ ok: false, error: 'この端末はまだPush登録されていません。' }, 404, cors);
+
+      const now = Date.now();
+      const normalized = body.reminders
+        .filter((item) =>
+          item &&
+          typeof item.id === 'string' &&
+          Number.isFinite(item.eventAt) &&
+          Number.isFinite(item.notifyAt) &&
+          item.notifyAt > now &&
+          typeof item.title === 'string' &&
+          typeof item.body === 'string'
+        )
+        .slice(0, 500)
+        .sort((a, b) => a.notifyAt - b.notifyAt);
+
+      if (normalized.length > 0) {
+        await env.PUSH_SUBSCRIPTIONS.put(reminderKey(body.deviceToken), JSON.stringify(normalized));
+      } else {
+        await env.PUSH_SUBSCRIPTIONS.delete(reminderKey(body.deviceToken));
+      }
+      return json({ ok: true, count: normalized.length }, 200, cors);
     }
 
     if (request.method === 'POST' && url.pathname === '/schedule-test') {
@@ -177,7 +266,11 @@ export default {
       if (!deviceToken) return json({ ok: false, error: 'deviceToken is required.' }, 400, cors);
 
       try {
-        await sendPushToDevice(env, deviceToken, 'CloudflareからのPush通知に成功しました。', 'favearchive-server-test');
+        await sendPushToDevice(env, deviceToken, {
+          title: 'FaveArchive',
+          body: 'CloudflareからのPush通知に成功しました。',
+          tag: 'favearchive-server-test',
+        });
         return json({ ok: true }, 200, cors);
       } catch (error: unknown) {
         const statusCode = error instanceof webpush.WebPushError ? error.statusCode : 500;
@@ -190,9 +283,14 @@ export default {
       const body = (await request.json()) as { deviceToken?: string };
       if (!body.deviceToken) return json({ ok: false, error: 'deviceToken is required.' }, 400, cors);
       await env.PUSH_SUBSCRIPTIONS.delete(subscriptionKey(body.deviceToken));
+      await env.PUSH_SUBSCRIPTIONS.delete(reminderKey(body.deviceToken));
       return json({ ok: true }, 200, cors);
     }
 
     return json({ ok: false, error: 'Not found' }, 404, cors);
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(processScheduledReminders(env));
   },
 } satisfies ExportedHandler<Env>;

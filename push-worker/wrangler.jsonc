@@ -26,5 +26,8 @@
       "tag": "v1-delayed-push",
       "new_sqlite_classes": ["DelayedPush"]
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
 }

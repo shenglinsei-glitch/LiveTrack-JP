@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
 import { GlassCard } from '@/components/common/GlassCard';
 import { IconButton, Icons } from '@/components/common/IconButton';
 import { theme } from '@/components/common/theme';
+import { Artist, Exhibition, Movie } from '@/domain/types';
+import {
+  buildScheduledPushReminders,
+  getFormalNotificationSettings,
+  saveFormalNotificationSettings,
+  syncScheduledPushReminders,
+  type FormalNotificationSettings,
+} from '@/utils/notificationSchedule';
 import {
   getExistingPushSubscription,
   getNotificationSupportState,
@@ -20,6 +28,9 @@ import {
 
 interface NotificationSettingsPageProps {
   onBack: () => void;
+  artists: Artist[];
+  movies: Movie[];
+  exhibitions: Exhibition[];
 }
 
 const stateLabel = (state: NotificationSupportState) => {
@@ -32,13 +43,18 @@ const stateLabel = (state: NotificationSupportState) => {
   }
 };
 
-export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> = ({ onBack }) => {
+export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> = ({ onBack, artists, movies, exhibitions }) => {
   const [state, setState] = useState<NotificationSupportState>(() => getNotificationSupportState());
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [serverUrl, setServerUrlState] = useState(() => getPushServerUrl());
   const [serverReady, setServerReady] = useState(false);
   const [pushRegistered, setPushRegistered] = useState(false);
+  const [formalSettings, setFormalSettings] = useState<FormalNotificationSettings>(() => getFormalNotificationSettings());
+  const scheduledCount = useMemo(
+    () => buildScheduledPushReminders(artists, movies, exhibitions, formalSettings).length,
+    [artists, movies, exhibitions, formalSettings],
+  );
 
   const refreshState = () => setState(getNotificationSupportState());
 
@@ -102,6 +118,42 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
     await scheduleDelayedServerTestNotification(30);
     setMessage('30秒後のテスト通知を予約しました。今すぐFaveArchiveを完全に閉じてください。');
   });
+
+  const updateFormalSetting = <K extends keyof FormalNotificationSettings>(key: K, value: FormalNotificationSettings[K]) => {
+    setFormalSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      saveFormalNotificationSettings(next);
+      return next;
+    });
+  };
+
+  const handleSyncFormalNotifications = () => run(async () => {
+    setPushServerUrl(serverUrl);
+    const result = await syncScheduledPushReminders(artists, movies, exhibitions, formalSettings);
+    if (result.skipped) {
+      throw new Error('先にこのiPhoneをPush登録してください。');
+    }
+    setMessage(`通知予定を同期しました（${result.count}件）。`);
+  });
+
+  const selectStyle: React.CSSProperties = {
+    minWidth: 110,
+    border: '1px solid rgba(15,23,42,0.10)',
+    borderRadius: 10,
+    padding: '8px 10px',
+    background: 'rgba(255,255,255,0.86)',
+    color: theme.colors.text,
+    fontSize: 13,
+    outline: 'none',
+  };
+
+  const rowStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 42,
+  };
 
   const buttonStyle = (primary = false, disabled = false): React.CSSProperties => ({
     width: '100%',
@@ -212,6 +264,97 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
           </div>
         </GlassCard>
 
+        <GlassCard>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: theme.colors.text, marginBottom: 6 }}>予定通知</div>
+              <div style={{ fontSize: 12, lineHeight: 1.7, color: theme.colors.textWeak }}>
+                時刻が入力されている予定だけをCloudflareへ同期します。画像・座席・料金などは送信しません。
+              </div>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.concertPreviousDay} onChange={(e) => updateFormalSetting('concertPreviousDay', e.target.checked)} />
+                公演・前日
+              </label>
+              <span style={{ fontSize: 12, color: theme.colors.textWeak }}>24時間前</span>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.concertSameDay} onChange={(e) => updateFormalSetting('concertSameDay', e.target.checked)} />
+                公演・当日
+              </label>
+              <select style={selectStyle} value={formalSettings.concertSameDayMinutes} disabled={!formalSettings.concertSameDay} onChange={(e) => updateFormalSetting('concertSameDayMinutes', Number(e.target.value))}>
+                <option value={60}>1時間前</option>
+                <option value={120}>2時間前</option>
+                <option value={180}>3時間前</option>
+                <option value={360}>6時間前</option>
+              </select>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.lotteryResult} onChange={(e) => updateFormalSetting('lotteryResult', e.target.checked)} />
+                抽選結果
+              </label>
+              <select style={selectStyle} value={formalSettings.lotteryResultMinutes} disabled={!formalSettings.lotteryResult} onChange={(e) => updateFormalSetting('lotteryResultMinutes', Number(e.target.value))}>
+                <option value={0}>予定時刻</option>
+                <option value={10}>10分前</option>
+                <option value={30}>30分前</option>
+                <option value={60}>1時間前</option>
+              </select>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.saleStart} onChange={(e) => updateFormalSetting('saleStart', e.target.checked)} />
+                発売開始
+              </label>
+              <select style={selectStyle} value={formalSettings.saleStartMinutes} disabled={!formalSettings.saleStart} onChange={(e) => updateFormalSetting('saleStartMinutes', Number(e.target.value))}>
+                <option value={10}>10分前</option>
+                <option value={30}>30分前</option>
+                <option value={60}>1時間前</option>
+                <option value={180}>3時間前</option>
+              </select>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.movieWatch} onChange={(e) => updateFormalSetting('movieWatch', e.target.checked)} />
+                映画鑑賞予定
+              </label>
+              <select style={selectStyle} value={formalSettings.movieWatchMinutes} disabled={!formalSettings.movieWatch} onChange={(e) => updateFormalSetting('movieWatchMinutes', Number(e.target.value))}>
+                <option value={180}>3時間前</option>
+                <option value={720}>12時間前</option>
+                <option value={1440}>前日</option>
+              </select>
+            </div>
+
+            <div style={rowStyle}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.exhibitionVisit} onChange={(e) => updateFormalSetting('exhibitionVisit', e.target.checked)} />
+                展覧会鑑賞予定
+              </label>
+              <select style={selectStyle} value={formalSettings.exhibitionVisitMinutes} disabled={!formalSettings.exhibitionVisit} onChange={(e) => updateFormalSetting('exhibitionVisitMinutes', Number(e.target.value))}>
+                <option value={180}>3時間前</option>
+                <option value={720}>12時間前</option>
+                <option value={1440}>前日</option>
+              </select>
+            </div>
+
+            <div style={{ paddingTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ fontSize: 12, color: theme.colors.textSecondary }}>
+                現在の通知予定：<b>{scheduledCount}</b>件
+              </div>
+              <button type="button" style={{ ...buttonStyle(true, busy || !pushRegistered), width: 'auto', minHeight: 40, padding: '0 16px' }} disabled={busy || !pushRegistered} onClick={handleSyncFormalNotifications}>
+                通知予定を同期
+              </button>
+            </div>
+          </div>
+        </GlassCard>
+
         {message && (
           <div style={{ padding: '10px 12px', borderRadius: 12, background: 'rgba(0,0,0,0.035)', fontSize: 13, lineHeight: 1.6, color: theme.colors.textSecondary }}>
             {message}
@@ -219,7 +362,7 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
         )}
 
         <div style={{ padding: '2px 4px', fontSize: 12, lineHeight: 1.7, color: theme.colors.textWeak }}>
-          この段階では通知経路だけを確認します。公演・抽選結果・発売などの自動通知データは、Push経路の確認後に接続します。
+          公演は開場時刻、映画は鑑賞開始時刻、展覧会は予約日時を基準に通知します。抽選結果・発売開始は入力された日時を使用します。
           {!isStandaloneWebApp() && ' ブラウザ表示中は、端末によって通知機能が制限される場合があります。'}
         </div>
       </div>
