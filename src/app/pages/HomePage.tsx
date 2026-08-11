@@ -33,6 +33,7 @@ interface HomePageProps {
   onExport: () => void;
   onImport: (data: any) => void;
   onNavigateToTagManagement?: () => void;
+  onNavigateToNotificationSettings?: () => void;
 }
 
 type CountdownTarget = {
@@ -277,6 +278,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onExport,
   onImport,
   onNavigateToTagManagement,
+  onNavigateToNotificationSettings,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isEditCountdownOpen, setIsEditCountdownOpen] = useState(false);
@@ -1117,6 +1119,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                     icon={<Icons.Tag />}
                     onClick={() => {
                       onNavigateToTagManagement?.();
+                      setIsMenuOpen(false);
+                    }}
+                  />
+                  <MenuButton
+                    label="通知設定"
+                    icon={<Icons.Bell />}
+                    onClick={() => {
+                      onNavigateToNotificationSettings?.();
                       setIsMenuOpen(false);
                     }}
                   />

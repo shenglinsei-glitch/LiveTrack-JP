@@ -15,6 +15,16 @@ dayjs.extend(weekday);
 dayjs.extend(localeData);
 dayjs.extend(customParseFormat);
 
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    navigator.serviceWorker.register(`${baseUrl}sw.js`, { scope: baseUrl }).catch((error) => {
+      console.error('Service Worker registration failed:', error);
+    });
+  });
+}
+
+
 const rootElement = document.getElementById('root');
 if (rootElement) {
   const root = createRoot(rootElement);

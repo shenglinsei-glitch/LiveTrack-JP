@@ -22,6 +22,7 @@ import { GachasPage } from '@/pages/GachasPage';
 import { GachaDetailPage } from '@/pages/GachaDetailPage';
 import { AnimeDetailPage } from '@/pages/AnimeDetailPage';
 import { TagManagementPage } from '@/pages/TagManagementPage';
+import { NotificationSettingsPage } from '@/pages/NotificationSettingsPage';
 import { GlassCard } from '@/components/common/GlassCard';
 import { MenuButton, sectionTitleStyle } from '@/components/BottomMenu';
 import { theme } from '@/components/common/theme';
@@ -330,6 +331,7 @@ export default function App() {
   const navigateToAnimeDetail = (animeId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'ANIME_DETAIL', animeId: animeId, edit, isNew, from: 'CONTENT' });
   const navigateToGachaDetail = (gachaId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'GACHA_DETAIL', gachaId, edit, isNew, from: 'CONTENT' });
   const navigateToTagManagement = () => setNav({ path: 'TAG_MANAGEMENT' });
+  const navigateToNotificationSettings = () => setNav({ path: 'NOTIFICATION_SETTINGS' });
 
   const normalizeActorName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -578,6 +580,7 @@ export default function App() {
             onExport={handleExportAll}
             onImport={handleImportAll}
             onNavigateToTagManagement={navigateToTagManagement}
+            onNavigateToNotificationSettings={navigateToNotificationSettings}
           />
         );
       case 'CONTENT':
@@ -786,6 +789,13 @@ export default function App() {
             onUpdateExhibitions={setExhibitions}
             onUpdateMovies={setMovies}
             onUpdateAnimes={setAnimes}
+            onBack={() => setNav({ path: 'HOME' })}
+          />
+        );
+
+      case 'NOTIFICATION_SETTINGS':
+        return (
+          <NotificationSettingsPage
             onBack={() => setNav({ path: 'HOME' })}
           />
         );

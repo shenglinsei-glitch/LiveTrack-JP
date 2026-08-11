@@ -447,7 +447,8 @@ export type PageId =
   | 'ANIME_DETAIL'
   | 'ANIME_EDITOR'
   | 'GACHA_DETAIL'
-  | 'TAG_MANAGEMENT';
+  | 'TAG_MANAGEMENT'
+  | 'NOTIFICATION_SETTINGS';
 
 export interface TagMasters {
   venues: string[]; // 公演会場
