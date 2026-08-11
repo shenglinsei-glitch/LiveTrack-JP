@@ -1,0 +1,36 @@
+FaveArchive Push Worker - Phase 2
+
+1. この push-worker フォルダで依存関係をインストール
+   npm install
+
+2. Cloudflare にログイン
+   npx wrangler login
+
+3. VAPID鍵を生成
+   npx web-push generate-vapid-keys
+
+4. 表示された公開鍵・秘密鍵をCloudflare Secretsに登録
+   npx wrangler secret put VAPID_PUBLIC_KEY
+   npx wrangler secret put VAPID_PRIVATE_KEY
+   npx wrangler secret put VAPID_SUBJECT
+
+   VAPID_SUBJECT は mailto:自分のメールアドレス の形式でOKです。
+   例: mailto:example@example.com
+
+5. デプロイ
+   npm run deploy
+
+6. 最後に表示される https://xxxx.workers.dev をコピー
+
+7. FaveArchive → 通知設定 → サーバーPush にURLを貼り付け
+   「サーバー接続を確認」
+   →「このiPhoneをPush登録」
+   →「サーバー通知をテスト」
+
+8. 閉じた状態の確認
+   「閉じた状態のテストURLをコピー」
+   → FaveArchiveを完全に閉じる
+   → SafariでコピーしたURLを開く
+   → FaveArchiveのPush通知が届けばPhase 2完了
+
+※ VAPID_PRIVATE_KEY はGitHub等に保存しないでください。
