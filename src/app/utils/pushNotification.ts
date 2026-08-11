@@ -8,7 +8,6 @@ export type NotificationSupportState =
 export type PushServerConnectionState = 'unconfigured' | 'ready' | 'error';
 
 const PUSH_SERVER_URL_KEY = 'favearchive_push_server_url';
-const DEFAULT_PUSH_SERVER_URL = 'https://favearchive-push.shenglin-sei.workers.dev';
 const PUSH_DEVICE_TOKEN_KEY = 'favearchive_push_device_token';
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -80,9 +79,9 @@ export const showTestNotification = async () => {
 
 export const getPushServerUrl = () => {
   try {
-    return normalizeServerUrl(localStorage.getItem(PUSH_SERVER_URL_KEY) || DEFAULT_PUSH_SERVER_URL);
+    return normalizeServerUrl(localStorage.getItem(PUSH_SERVER_URL_KEY) || '');
   } catch {
-    return DEFAULT_PUSH_SERVER_URL;
+    return '';
   }
 };
 
@@ -186,4 +185,23 @@ export const sendServerTestNotification = async () => {
 export const getExternalPushTestUrl = () => {
   const serverUrl = requireServerUrl();
   return `${serverUrl}/send-test?device=${encodeURIComponent(getPushDeviceToken())}`;
+};
+
+
+export const scheduleDelayedServerTestNotification = async (delaySeconds = 30) => {
+  const serverUrl = requireServerUrl();
+  const response = await fetch(`${serverUrl}/schedule-test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      deviceToken: getPushDeviceToken(),
+      delaySeconds,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorResponse(response, '遅延テスト通知の予約に失敗しました。'));
+  }
+
+  return response.json() as Promise<{ ok: boolean; scheduledFor: number; delaySeconds: number }>;
 };

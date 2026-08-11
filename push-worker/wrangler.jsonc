@@ -1,15 +1,30 @@
 {
-	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "favearchive-push",
-	"main": "src/index.ts",
-	"compatibility_date": "2026-08-11",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
-	"kv_namespaces": [
-		{
-			"binding": "PUSH_SUBSCRIPTIONS",
-			"id": "cd77ac9451ff484192bd6d51eedb78db"
-		}
-	]
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "favearchive-push",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ALLOWED_ORIGIN": "https://shenglinsei-glitch.github.io"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "PUSH_SUBSCRIPTIONS",
+      "id": "cd77ac9451ff484192bd6d51eedb78db"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DELAYED_PUSH",
+        "class_name": "DelayedPush"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-delayed-push",
+      "new_sqlite_classes": ["DelayedPush"]
+    }
+  ]
 }

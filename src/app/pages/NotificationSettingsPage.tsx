@@ -5,13 +5,13 @@ import { IconButton, Icons } from '@/components/common/IconButton';
 import { theme } from '@/components/common/theme';
 import {
   getExistingPushSubscription,
-  getExternalPushTestUrl,
   getNotificationSupportState,
   getPushServerUrl,
   isStandaloneWebApp,
   registerPushSubscription,
   requestNotificationPermission,
   sendServerTestNotification,
+  scheduleDelayedServerTestNotification,
   setPushServerUrl,
   showTestNotification,
   testPushServerConnection,
@@ -97,11 +97,10 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
     setMessage('Cloudflare Workerからテスト通知を送信しました。');
   });
 
-  const handleCopyExternalTest = () => run(async () => {
+  const handleDelayedServerTest = () => run(async () => {
     setPushServerUrl(serverUrl);
-    const url = getExternalPushTestUrl();
-    await navigator.clipboard.writeText(url);
-    setMessage('外部テストURLをコピーしました。FaveArchiveを完全に閉じてからSafariで開くと、閉じた状態でのPush通知を確認できます。');
+    await scheduleDelayedServerTestNotification(30);
+    setMessage('30秒後のテスト通知を予約しました。今すぐFaveArchiveを完全に閉じてください。');
   });
 
   const buttonStyle = (primary = false, disabled = false): React.CSSProperties => ({
@@ -207,8 +206,8 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
               サーバー通知をテスト
             </button>
 
-            <button type="button" style={buttonStyle(false, busy || !pushRegistered || !serverUrl.trim())} disabled={busy || !pushRegistered || !serverUrl.trim()} onClick={handleCopyExternalTest}>
-              閉じた状態のテストURLをコピー
+            <button type="button" style={buttonStyle(false, busy || !pushRegistered || !serverUrl.trim())} disabled={busy || !pushRegistered || !serverUrl.trim()} onClick={handleDelayedServerTest}>
+              30秒後にテスト通知
             </button>
           </div>
         </GlassCard>
