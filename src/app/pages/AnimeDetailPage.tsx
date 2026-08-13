@@ -355,6 +355,10 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies 
                     onClick={() => onOpenMovieDetail?.(movie.id)}
                     style={{
                       width: '100%',
+                      maxWidth: '100%',
+                      minWidth: 0,
+                      boxSizing: 'border-box',
+                      overflow: 'hidden',
                       border: '1px solid rgba(83,190,232,0.16)',
                       background: 'rgba(255,255,255,0.72)',
                       borderRadius: 18,
