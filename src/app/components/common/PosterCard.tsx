@@ -11,9 +11,12 @@ interface PosterCardProps {
   fallback?: React.ReactNode;
   statusNode?: React.ReactNode;
   rightTopNode?: React.ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
   alt?: string;
   compact?: boolean;
+  imageFit?: React.CSSProperties['objectFit'];
+  aspectRatio?: React.CSSProperties['paddingTop'];
+  overlayPadding?: React.CSSProperties['padding'];
   extraContent?: React.ReactNode;
   belowContent?: React.ReactNode;
 }
@@ -30,6 +33,9 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   onClick,
   alt,
   compact = false,
+  imageFit = 'cover',
+  aspectRatio = '140%',
+  overlayPadding,
   extraContent,
   belowContent,
 }) => {
@@ -38,13 +44,13 @@ export const PosterCard: React.FC<PosterCardProps> = ({
     inset: 0,
     width: '100%',
     height: '100%',
-    objectFit: 'cover',
-    transform: 'scale(1.045)',
+    objectFit: imageFit,
+    transform: imageFit === 'contain' ? 'none' : 'scale(1.045)',
     transformOrigin: 'center',
   };
 
   return (
-    <div onClick={onClick} style={{ cursor: 'pointer', position: 'relative', height: '100%' }}>
+    <div onClick={onClick} style={{ cursor: onClick ? 'pointer' : 'default', position: 'relative', height: '100%' }}>
       <GlassCard
   padding="0"
   style={{
@@ -59,7 +65,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
         <div
   style={{
     position: 'relative',
-    paddingTop: '140%',
+    paddingTop: aspectRatio,
     background: '#F3F4F6',
     overflow: 'hidden',
     borderRadius: 'inherit',
@@ -80,7 +86,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
               left: 0,
               right: 0,
               bottom: 0,
-              padding: compact ? '22px 10px 10px' : '24px 12px 12px',
+              padding: overlayPadding ?? (compact ? '22px 10px 10px' : '24px 12px 12px'),
               background: 'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.44) 60%, transparent 100%)',
               color: '#fff',
             }}

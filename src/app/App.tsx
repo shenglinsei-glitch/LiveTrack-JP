@@ -416,9 +416,12 @@ export default function App() {
       actors: [''],
       directors: [''],
       price: undefined,
+      type: '映画',
       ticketType: '通常',
       status: '未上映',
       websiteUrl: '',
+      relatedAnimeId: '',
+      animeRelationType: undefined,
       lotteryName: '',
       lotteryUrl: '',
       lotteryResultAt: '',
@@ -696,6 +699,8 @@ export default function App() {
           <MovieDetailPage
             movie={movie}
             actors={actors}
+            animes={animes}
+            onOpenAnimeDetail={(animeId) => setNav({ path: 'ANIME_DETAIL', animeId, from: 'MOVIE_DETAIL', movieId: movie.id })}
             onFollowActor={followActorByName}
             onOpenActorDetail={navigateToActorDetail}
             onUpdateMovie={(updated) => {
@@ -708,6 +713,7 @@ export default function App() {
             }}
             onBack={() => {
               if (nav.from === 'ACTOR_DETAIL' && nav.fromActorId) setNav({ path: 'ACTOR_DETAIL', actorId: nav.fromActorId });
+              else if (nav.from === 'ANIME_DETAIL' && nav.animeId) setNav({ path: 'ANIME_DETAIL', animeId: nav.animeId });
               else { setNav({ path: 'CONTENT' }); setContentActiveTab('movies'); }
             }}
             initialEditMode={!!nav.edit}
@@ -741,6 +747,8 @@ export default function App() {
         return (
           <AnimeDetailPage
             anime={anime}
+            movies={movies}
+            onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ANIME_DETAIL', animeId: anime.id })}
             availableGenres={tagMasters.animeGenres}
             availableStudios={tagMasters.animeStudios}
             onUpdateAnime={(updated) => {
@@ -748,12 +756,18 @@ export default function App() {
             }}
             onDeleteAnime={(id) => {
               setAnimes(prev => prev.filter(a => a.id !== id));
+              setMovies(prev => prev.map(movie => movie.relatedAnimeId === id
+                ? normalizeMovieData({ ...movie, relatedAnimeId: '', animeRelationType: undefined, updatedAt: new Date().toISOString() })
+                : movie));
               setNav({ path: 'CONTENT' });
               setContentActiveTab('animes');
             }}
             onBack={() => {
-              setNav({ path: 'CONTENT' });
-              setContentActiveTab('animes');
+              if (nav.from === 'MOVIE_DETAIL' && nav.movieId) setNav({ path: 'MOVIE_DETAIL', movieId: nav.movieId });
+              else {
+                setNav({ path: 'CONTENT' });
+                setContentActiveTab('animes');
+              }
             }}
             initialEditMode={!!nav.edit}
             initialIsNew={!!nav.isNew}

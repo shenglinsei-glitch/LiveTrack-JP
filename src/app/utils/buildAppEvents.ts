@@ -34,6 +34,9 @@ export interface AppEvent {
   title: string;
   subtitle?: string;
   date: string;
+  /** Exact local date-time used by calendar export / Push when a concrete time exists. */
+  exactAt?: string;
+  location?: string;
   eventType: AppEventType;
   status?: Status | MovieStatus | ExhibitionStatus | AnimeStatus | string;
   posterUrl?: string;
@@ -45,6 +48,24 @@ const toDateKey = (value?: string) => {
   if (!value) return '';
   const d = dayjs(value);
   return d.isValid() ? d.format('YYYY-MM-DD') : '';
+};
+
+const normalizeTime = (value?: string | null) => {
+  if (!value) return '';
+  const match = String(value).match(/(\d{1,2}):(\d{2})/);
+  if (!match) return '';
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return '';
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+};
+
+const toExactLocalDateTime = (dateValue?: string | null, timeValue?: string | null) => {
+  const dateKey = toDateKey(dateValue || undefined);
+  if (!dateKey) return undefined;
+  const embeddedTime = normalizeTime(dateValue);
+  const time = normalizeTime(timeValue) || embeddedTime;
+  return time ? `${dateKey} ${time}` : undefined;
 };
 
 const WEEKDAY_TO_NUMBER: Record<string, number> = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6 };
@@ -157,6 +178,8 @@ export const buildConcertEvents = (artists: Artist[], options: BuildEventsOption
               title: artist.name,
               subtitle: concert.venue,
               date: concert.concertAt || concert.date,
+              exactAt: toExactLocalDateTime(concert.concertAt || concert.date, concert.doorTime),
+              location: concert.venue,
               eventType: '開演日',
               status: concert.status,
               posterUrl: imageUrl,
@@ -184,6 +207,8 @@ export const buildConcertEvents = (artists: Artist[], options: BuildEventsOption
               title: artist.name,
               subtitle: `${tour.name} - 発売開始`,
               date: concert.saleAt!,
+              exactAt: toExactLocalDateTime(concert.saleAt),
+              location: concert.saleLink || undefined,
               eventType: '発売日',
               status: concert.status,
               posterUrl: imageUrl,
@@ -211,6 +236,8 @@ export const buildConcertEvents = (artists: Artist[], options: BuildEventsOption
               title: artist.name,
               subtitle: `${concert.lotteryName || '抽選'} - 結果発表`,
               date: concert.resultAt!,
+              exactAt: toExactLocalDateTime(concert.resultAt),
+              location: concert.lotteryName || undefined,
               eventType: '抽選結果日',
               status: concert.status,
               posterUrl: imageUrl,
@@ -311,6 +338,8 @@ export const buildMovieEvents = (movies: Movie[], options: BuildEventsOptions = 
           title: movie.title,
           subtitle: movie.theaterName,
           date: movie.watchDate!,
+          exactAt: toExactLocalDateTime(movie.watchDate, movie.startTime),
+          location: [movie.theaterName, movie.screenName].filter(Boolean).join(' ') || undefined,
           eventType: '鑑賞予定',
           status: movie.status,
           posterUrl: movie.posterUrl,
@@ -336,6 +365,8 @@ export const buildMovieEvents = (movies: Movie[], options: BuildEventsOptions = 
           title: movie.title,
           subtitle: `${movie.theaterName || ''}${movie.theaterName ? ' - ' : ''}発売開始`,
           date: movie.saleAt!,
+          exactAt: toExactLocalDateTime(movie.saleAt),
+          location: movie.saleLink || undefined,
           eventType: '発売日',
           status: movie.status,
           posterUrl: movie.posterUrl,
@@ -361,6 +392,8 @@ export const buildMovieEvents = (movies: Movie[], options: BuildEventsOptions = 
           title: movie.title,
           subtitle: `${movie.lotteryName || '抽選'} - 結果発表`,
           date: movie.lotteryResultAt!,
+          exactAt: toExactLocalDateTime(movie.lotteryResultAt),
+          location: movie.lotteryName || undefined,
           eventType: '抽選結果日',
           status: movie.status,
           posterUrl: movie.posterUrl,
@@ -457,6 +490,35 @@ export const buildExhibitionEvents = (exhibitions: Exhibition[], options: BuildE
           subtitle: ex.venueName || ex.venue,
           date: ex.endDate!,
           eventType: '開催終了',
+          status,
+          posterUrl: ex.imageUrl,
+          imageId: ex.imageIds?.[0],
+          color,
+        });
+      }
+    }
+
+    // 鑑賞予定（予約日時がある場合のみ。通知・外部カレンダーもこの AppEvent を共通利用する）
+    const reservedDateKey = toDateKey(ex.reservedAt);
+    if (reservedDateKey && ex.reservedAt && status !== 'SKIPPED' && status !== 'VISITED') {
+      if (filterDate && reservedDateKey !== filterDate) {
+        // skip
+      } else if (futureOnly && !includeToday && reservedDateKey < todayKey) {
+        // skip
+      } else if (futureOnly && includeToday && reservedDateKey < todayKey) {
+        // skip
+      } else {
+        events.push({
+          id: `exhibition-visit-${ex.id}`,
+          sourceType: 'exhibition',
+          sourceId: ex.id,
+          exhibitionId: ex.id,
+          title: ex.title,
+          subtitle: ex.venueName || ex.venue,
+          date: ex.reservedAt,
+          exactAt: toExactLocalDateTime(ex.reservedAt),
+          location: ex.venueName || ex.venue || (ex.venueTags || []).join('、') || undefined,
+          eventType: '鑑賞予定',
           status,
           posterUrl: ex.imageUrl,
           imageId: ex.imageIds?.[0],

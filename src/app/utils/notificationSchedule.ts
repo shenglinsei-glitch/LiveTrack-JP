@@ -1,4 +1,5 @@
 import { Artist, Exhibition, Movie } from '@/domain/types';
+import { AppEvent, buildAllAppEvents } from '@/utils/buildAppEvents';
 import {
   getExistingPushSubscription,
   getPushDeviceToken,
@@ -47,31 +48,13 @@ export const DEFAULT_FORMAL_NOTIFICATION_SETTINGS: FormalNotificationSettings = 
 
 const pad2 = (value: number | string) => String(value).padStart(2, '0');
 
-const normalizeDateKey = (raw?: string | null): string | null => {
-  if (!raw) return null;
-  const match = String(raw).match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+const parseExactAt = (value?: string): number | null => {
+  if (!value) return null;
+  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
   if (!match) return null;
-  return `${match[1]}-${pad2(match[2])}-${pad2(match[3])}`;
-};
-
-const normalizeTime = (raw?: string | null): string | null => {
-  if (!raw) return null;
-  const match = String(raw).match(/(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  const hh = Number(match[1]);
-  const mm = Number(match[2]);
-  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
-  return `${pad2(hh)}:${pad2(mm)}`;
-};
-
-const localDateTimeMs = (dateRaw?: string | null, timeRaw?: string | null): number | null => {
-  const dateKey = normalizeDateKey(dateRaw);
-  const time = normalizeTime(timeRaw ?? dateRaw);
-  if (!dateKey || !time) return null;
-  const [y, m, d] = dateKey.split('-').map(Number);
-  const [hh, mm] = time.split(':').map(Number);
-  const value = new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
-  return Number.isFinite(value) ? value : null;
+  const [, y, m, d, hh, mm] = match;
+  const result = new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), 0, 0).getTime();
+  return Number.isFinite(result) ? result : null;
 };
 
 const formatTime = (ms: number) => {
@@ -86,10 +69,9 @@ const formatOffset = (minutes: number) => {
   return `${minutes}分前`;
 };
 
-const appUrl = (path = '') => {
+const appUrl = () => {
   if (typeof window === 'undefined') return '';
-  const base = `${window.location.origin}${import.meta.env.BASE_URL || '/'}`;
-  return path ? `${base}#${path}` : base;
+  return `${window.location.origin}${import.meta.env.BASE_URL || '/'}`;
 };
 
 const reminder = (
@@ -99,7 +81,6 @@ const reminder = (
   title: string,
   body: string,
   category: ScheduledPushReminder['category'],
-  url?: string,
 ): ScheduledPushReminder => ({
   id,
   eventAt,
@@ -107,7 +88,7 @@ const reminder = (
   title,
   body,
   category,
-  url: url || appUrl(),
+  url: appUrl(),
 });
 
 export const getFormalNotificationSettings = (): FormalNotificationSettings => {
@@ -127,6 +108,17 @@ export const saveFormalNotificationSettings = (settings: FormalNotificationSetti
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 };
 
+/**
+ * Push は独自に元データを読み直さず、日付イベントの共通層 AppEvent だけを読む。
+ * これによりカレンダー系の日時抽出と Push の日時抽出が分岐しない。
+ */
+const buildPushSourceEvents = (
+  artists: Artist[],
+  movies: Movie[],
+  exhibitions: Exhibition[],
+): AppEvent[] => buildAllAppEvents(artists, movies, exhibitions, [], { futureOnly: true, includeToday: true })
+  .filter((event) => Boolean(event.exactAt));
+
 export const buildScheduledPushReminders = (
   artists: Artist[],
   movies: Movie[],
@@ -136,114 +128,82 @@ export const buildScheduledPushReminders = (
   const items: ScheduledPushReminder[] = [];
   const now = Date.now();
 
-  (artists || []).forEach((artist) => {
-    (artist.tours || []).forEach((tour) => {
-      (tour.concerts || []).forEach((concert) => {
-        // 公演通知は「開演」ではなく、既存カレンダー出力と同じく開場時刻を基準にする。
-        const concertAt = localDateTimeMs(concert.concertAt || concert.date, concert.doorTime);
-        if (concertAt && concert.status !== '見送') {
-          if (settings.concertPreviousDay) {
-            items.push(reminder(
-              `concert-prev-${artist.id}-${tour.id}-${concert.id}`,
-              concertAt,
-              1440,
-              artist.name,
-              `明日 ${formatTime(concertAt)} 開場${concert.venue ? `・${concert.venue}` : ''}`,
-              'concert',
-            ));
-          }
-          if (settings.concertSameDay) {
-            items.push(reminder(
-              `concert-near-${artist.id}-${tour.id}-${concert.id}`,
-              concertAt,
-              settings.concertSameDayMinutes,
-              artist.name,
-              `開場まで${formatOffset(settings.concertSameDayMinutes)}${concert.venue ? `・${concert.venue}` : ''}`,
-              'concert',
-            ));
-          }
-        }
+  buildPushSourceEvents(artists, movies, exhibitions).forEach((event) => {
+    const eventAt = parseExactAt(event.exactAt);
+    if (!eventAt) return;
 
-        const resultAt = localDateTimeMs(concert.resultAt, concert.resultAt);
-        if (resultAt && settings.lotteryResult) {
-          items.push(reminder(
-            `concert-result-${artist.id}-${tour.id}-${concert.id}`,
-            resultAt,
-            settings.lotteryResultMinutes,
-            artist.name,
-            `${concert.lotteryName || '抽選'}：結果発表${settings.lotteryResultMinutes ? ` ${formatOffset(settings.lotteryResultMinutes)}` : ''}`,
-            'lottery',
-          ));
-        }
-
-        const saleAt = localDateTimeMs(concert.saleAt, concert.saleAt);
-        if (saleAt && settings.saleStart) {
-          items.push(reminder(
-            `concert-sale-${artist.id}-${tour.id}-${concert.id}`,
-            saleAt,
-            settings.saleStartMinutes,
-            artist.name,
-            `発売開始 ${formatOffset(settings.saleStartMinutes)}`,
-            'sale',
-          ));
-        }
-      });
-    });
-  });
-
-  (movies || []).forEach((movie) => {
-    const watchAt = localDateTimeMs(movie.watchDate, movie.startTime);
-    if (watchAt && settings.movieWatch && movie.status !== '見送り') {
-      items.push(reminder(
-        `movie-watch-${movie.id}`,
-        watchAt,
-        settings.movieWatchMinutes,
-        movie.title,
-        `${settings.movieWatchMinutes === 1440 ? `明日 ${formatTime(watchAt)}` : `鑑賞予定 ${formatOffset(settings.movieWatchMinutes)}`}${movie.theaterName ? `・${movie.theaterName}` : ''}`,
-        'movie',
-      ));
+    if (event.sourceType === 'concert' && event.eventType === '開演日' && event.status !== '見送') {
+      if (settings.concertPreviousDay) {
+        items.push(reminder(
+          `${event.id}-prev`,
+          eventAt,
+          1440,
+          event.title,
+          `明日 ${formatTime(eventAt)} 開場${event.location ? `・${event.location}` : ''}`,
+          'concert',
+        ));
+      }
+      if (settings.concertSameDay) {
+        items.push(reminder(
+          `${event.id}-near`,
+          eventAt,
+          settings.concertSameDayMinutes,
+          event.title,
+          `開場まで${formatOffset(settings.concertSameDayMinutes)}${event.location ? `・${event.location}` : ''}`,
+          'concert',
+        ));
+      }
+      return;
     }
 
-    const resultAt = localDateTimeMs(movie.lotteryResultAt, movie.lotteryResultAt);
-    if (resultAt && settings.lotteryResult) {
+    if (event.eventType === '抽選結果日' && settings.lotteryResult) {
       items.push(reminder(
-        `movie-result-${movie.id}`,
-        resultAt,
+        event.id,
+        eventAt,
         settings.lotteryResultMinutes,
-        movie.title,
-        `${movie.lotteryName || '抽選'}：結果発表${settings.lotteryResultMinutes ? ` ${formatOffset(settings.lotteryResultMinutes)}` : ''}`,
+        event.title,
+        `${event.subtitle || '抽選結果'}${settings.lotteryResultMinutes ? `・${formatOffset(settings.lotteryResultMinutes)}` : ''}`,
         'lottery',
       ));
+      return;
     }
 
-    const saleAt = localDateTimeMs(movie.saleAt, movie.saleAt);
-    if (saleAt && settings.saleStart) {
+    if (event.eventType === '発売日' && settings.saleStart) {
       items.push(reminder(
-        `movie-sale-${movie.id}`,
-        saleAt,
+        event.id,
+        eventAt,
         settings.saleStartMinutes,
-        movie.title,
-        `発売開始 ${formatOffset(settings.saleStartMinutes)}`,
+        event.title,
+        `発売開始・${formatOffset(settings.saleStartMinutes)}`,
         'sale',
       ));
+      return;
     }
-  });
 
-  (exhibitions || []).forEach((exhibition) => {
-    const visitAt = localDateTimeMs(exhibition.reservedAt, exhibition.reservedAt);
-    if (visitAt && settings.exhibitionVisit && exhibition.status !== 'SKIPPED' && exhibition.status !== 'VISITED') {
+    if (event.sourceType === 'movie' && event.eventType === '鑑賞予定' && settings.movieWatch && event.status !== '見送り') {
       items.push(reminder(
-        `exhibition-visit-${exhibition.id}`,
-        visitAt,
+        event.id,
+        eventAt,
+        settings.movieWatchMinutes,
+        event.title,
+        `${settings.movieWatchMinutes === 1440 ? `明日 ${formatTime(eventAt)}` : `鑑賞予定・${formatOffset(settings.movieWatchMinutes)}`}${event.location ? `・${event.location}` : ''}`,
+        'movie',
+      ));
+      return;
+    }
+
+    if (event.sourceType === 'exhibition' && event.eventType === '鑑賞予定' && settings.exhibitionVisit) {
+      items.push(reminder(
+        event.id,
+        eventAt,
         settings.exhibitionVisitMinutes,
-        exhibition.title,
-        `${settings.exhibitionVisitMinutes === 1440 ? `明日 ${formatTime(visitAt)}` : `鑑賞予定 ${formatOffset(settings.exhibitionVisitMinutes)}`}${(exhibition.venueName || exhibition.venue) ? `・${exhibition.venueName || exhibition.venue}` : ''}`,
+        event.title,
+        `${settings.exhibitionVisitMinutes === 1440 ? `明日 ${formatTime(eventAt)}` : `鑑賞予定・${formatOffset(settings.exhibitionVisitMinutes)}`}${event.location ? `・${event.location}` : ''}`,
         'exhibition',
       ));
     }
   });
 
-  // 過去の通知は同期しない。イベント自体が未来でも通知時刻を過ぎていれば対象外。
   return items
     .filter((item) => item.notifyAt > now + 5_000)
     .sort((a, b) => a.notifyAt - b.notifyAt || a.id.localeCompare(b.id));
@@ -265,7 +225,7 @@ export const syncScheduledPushReminders = async (
   settings: FormalNotificationSettings = getFormalNotificationSettings(),
 ) => {
   const serverUrl = getPushServerUrl();
-  if (!serverUrl || Notification.permission !== 'granted') {
+  if (!serverUrl || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
     return { ok: false, skipped: true, count: 0 };
   }
 

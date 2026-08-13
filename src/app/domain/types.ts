@@ -226,6 +226,8 @@ export interface Exhibition {
 
 export type MovieStatus = '未上映' | '発売前' | '抽選中' | '上映中' | '鑑賞予定' | '鑑賞済み' | '見送り' | '上映終了';
 export type MovieTicketType = '通常' | '舞台挨拶';
+export type MovieType = '映画' | '舞台' | 'ミュージカル' | 'アニメ劇場版' | 'その他';
+export type MovieAnimeRelationType = '劇場版' | '総集編' | '続編' | 'スピンオフ' | '特別上映' | 'その他';
 
 export interface MovieLotteryHistoryItem {
   at: string;
@@ -250,9 +252,14 @@ export interface Movie {
   directors: string[];
   genres?: string[];
   price?: number;
+  type: MovieType;
   ticketType: MovieTicketType;
   status: MovieStatus;
   websiteUrl?: string;
+
+  // アニメ作品との関連付け（映画側を正として保存し、アニメ側は逆引き表示）
+  relatedAnimeId?: string;
+  animeRelationType?: MovieAnimeRelationType;
 
   saleAt?: string;
   deadlineAt?: string;

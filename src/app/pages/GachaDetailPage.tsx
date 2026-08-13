@@ -22,6 +22,8 @@ interface GachaDetailPageProps {
 }
 
 const GACHA_KINDS: GachaKind[] = ['ガチャ', '一番くじ', 'ブラインド商品', 'ランダム特典', 'その他'];
+type PrizeResultViewMode = 'list' | 'image';
+
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -50,6 +52,9 @@ const sectionCardStyle: React.CSSProperties = { marginBottom: 14 };
 const collapseButtonStyle: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' };
 const infoGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 };
 const infoItemStyle: React.CSSProperties = { minWidth: 0, wordBreak: 'break-word' };
+const resultViewToggleStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 2, padding: 3, borderRadius: 999, background: 'rgba(255,255,255,0.66)', border: '1px solid rgba(15,23,42,0.06)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5)', flexShrink: 0 };
+const resultViewButtonStyle = (active: boolean): React.CSSProperties => ({ minHeight: 24, minWidth: 44, borderRadius: 999, border: 'none', padding: '0 8px', background: active ? theme.colors.primary : 'transparent', color: active ? '#fff' : theme.colors.textWeak, fontSize: 11, fontWeight: 900, cursor: 'pointer', transition: 'all 0.18s ease', boxShadow: active ? '0 5px 12px rgba(83,190,232,0.20)' : 'none' });
+
 
 const createId = (prefix = 'gacha-prize') => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const getPrizeImageSrc = (prize: GachaPrize) => prize.imageData || prize.imageUrl || '';
@@ -104,19 +109,24 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </GlassCard>
 );
 
-const ViewSection: React.FC<{ title: string; children: React.ReactNode; countLabel?: string; defaultOpen?: boolean }> = ({ title, children, countLabel, defaultOpen = true }) => {
+const ViewSection: React.FC<{ title: string; children: React.ReactNode; countLabel?: string; defaultOpen?: boolean; titleRight?: React.ReactNode }> = ({ title, children, countLabel, defaultOpen = true, titleRight }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <GlassCard padding="20px" style={sectionCardStyle}>
-      <button type="button" onClick={() => setOpen(v => !v)} style={collapseButtonStyle}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <SectionTitle title={title} style={{ marginTop: 0, marginBottom: open ? 12 : 0 }} dividerStyle={{ opacity: open ? 1 : 0 }} />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 2 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <button type="button" onClick={() => setOpen(v => !v)} style={{ ...collapseButtonStyle, width: 'auto', flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <SectionTitle title={title} style={{ marginTop: 0, marginBottom: open ? 12 : 0 }} dividerStyle={{ opacity: open ? 1 : 0 }} />
+          </div>
+        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 0, flexShrink: 0 }}>
+          {open && titleRight ? titleRight : null}
           {countLabel ? <span style={{ fontSize: 11, fontWeight: 800, color: theme.colors.textWeak, whiteSpace: 'nowrap' }}>{countLabel}</span> : null}
-          <Icons.ChevronLeft style={{ width: 18, height: 18, color: theme.colors.textWeak, transform: open ? 'rotate(-90deg)' : 'rotate(180deg)', transition: 'transform 0.2s ease' }} />
+          <button type="button" onClick={() => setOpen(v => !v)} aria-label={open ? '閉じる' : '開く'} style={{ width: 26, height: 26, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer' }}>
+            <Icons.ChevronLeft style={{ width: 18, height: 18, color: theme.colors.textWeak, transform: open ? 'rotate(-90deg)' : 'rotate(180deg)', transition: 'transform 0.2s ease' }} />
+          </button>
         </div>
-      </button>
+      </div>
       {open ? children : null}
     </GlassCard>
   );
@@ -152,6 +162,86 @@ const PrizeThumb: React.FC<{ prize: GachaPrize; size?: number }> = ({ prize, siz
   return (
     <div style={{ width: size, height: size, borderRadius: Math.max(14, Math.round(size * 0.28)), overflow: 'hidden', background: '#ffffff', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(15,23,42,0.04)' }}>
       {src ? <img src={src} alt={prize.name} style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#ffffff', display: 'block' }} /> : <span style={{ fontSize: Math.round(size * 0.43), opacity: 0.28 }}>🎁</span>}
+    </div>
+  );
+};
+
+
+const ResultViewToggle: React.FC<{ value: PrizeResultViewMode; onChange: (value: PrizeResultViewMode) => void }> = ({ value, onChange }) => (
+  <div style={resultViewToggleStyle} aria-label="抽選結果表示切替">
+    <button type="button" onClick={() => onChange('list')} style={resultViewButtonStyle(value === 'list')}>リスト</button>
+    <button type="button" onClick={() => onChange('image')} style={resultViewButtonStyle(value === 'image')}>画像</button>
+  </div>
+);
+
+const PrizeImageTile: React.FC<{ prize: GachaPrize }> = ({ prize }) => {
+  const src = getPrizeImageSrc(prize);
+  const title = prize.name || '名称未設定';
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 3,
+        minWidth: 0,
+        alignSelf: 'start',
+        borderRadius: 17,
+        padding: 5,
+        background: 'rgba(255,255,255,0.70)',
+        border: '1px solid rgba(15,23,42,0.045)',
+        boxShadow: '0 3px 12px rgba(15,23,42,0.045)',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          aspectRatio: '1 / 0.92',
+          borderRadius: 13,
+          overflow: 'hidden',
+          background: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {src ? (
+          <img
+            src={src}
+            alt={title}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              display: 'block',
+              background: '#fff',
+            }}
+          />
+        ) : (
+          <span style={{ fontSize: 38, opacity: 0.24 }}>🎁</span>
+        )}
+      </div>
+      <div
+        title={title}
+        style={{
+          minHeight: 18,
+          padding: '0 2px 1px',
+          textAlign: 'center',
+          color: theme.colors.text,
+          fontSize: 11.5,
+          fontWeight: 900,
+          lineHeight: 1.18,
+          wordBreak: 'break-word',
+          overflow: 'hidden',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+        }}
+      >
+        {title}
+      </div>
     </div>
   );
 };
@@ -291,6 +381,7 @@ export const GachaDetailPage: React.FC<GachaDetailPageProps> = ({ gacha, onUpdat
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [isNewDraft, setIsNewDraft] = useState(initialIsNew);
   const [formData, setFormData] = useState<Gacha>(gacha);
+  const [prizeResultView, setPrizeResultView] = useState<PrizeResultViewMode>('list');
 
   useEffect(() => setFormData(gacha), [gacha]);
 
@@ -432,33 +523,46 @@ export const GachaDetailPage: React.FC<GachaDetailPageProps> = ({ gacha, onUpdat
             </div>
           </ViewSection>
 
-          <ViewSection title="抽選結果" countLabel={(formData.prizes || []).length ? `${formData.prizes.length}款` : undefined}>
+          <ViewSection
+            title="抽選結果"
+            countLabel={(formData.prizes || []).length ? `${formData.prizes.length}款` : undefined}
+            titleRight={(formData.prizes || []).length ? <ResultViewToggle value={prizeResultView} onChange={setPrizeResultView} /> : undefined}
+          >
             {(formData.prizes || []).length === 0 ? (
               <Value>まだラインナップがありません</Value>
             ) : (
-              <div style={{ display: 'grid', gap: 10 }}>
-                {(formData.prizes || []).map((prize) => {
-                  const soldAmount = getPrizeSoldAmount(prize);
-                  return (
-                    <div key={prize.id} style={{ display: 'flex', gap: 12, alignItems: 'center', borderRadius: 20, background: 'rgba(255,255,255,0.62)', border: '1px solid rgba(15,23,42,0.05)', padding: 12, minWidth: 0 }}>
-                      <PrizeThumb prize={prize} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0, marginBottom: 4 }}>
-                          {prize.rank ? <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 900, color: theme.colors.primary, background: 'rgba(83,190,232,0.12)', borderRadius: 999, padding: '3px 7px' }}>{prize.rank}</span> : null}
-                          <div style={{ fontSize: 14, fontWeight: 900, color: theme.colors.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{prize.name || '名称未設定'}</div>
+              <div style={{ display: 'grid', gap: 12 }}>
+                <style>{`.gacha-prize-image-grid{grid-template-columns:repeat(3,minmax(0,1fr));}@media (min-width:640px){.gacha-prize-image-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}`}</style>
+                {prizeResultView === 'image' ? (
+                  <div className="gacha-prize-image-grid" style={{ display: 'grid', gap: '8px 10px', alignItems: 'start' }}>
+                    {(formData.prizes || []).map((prize) => <PrizeImageTile key={prize.id} prize={prize} />)}
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {(formData.prizes || []).map((prize) => {
+                      const soldAmount = getPrizeSoldAmount(prize);
+                      return (
+                        <div key={prize.id} style={{ display: 'flex', gap: 12, alignItems: 'center', borderRadius: 20, background: 'rgba(255,255,255,0.62)', border: '1px solid rgba(15,23,42,0.05)', padding: 12, minWidth: 0 }}>
+                          <PrizeThumb prize={prize} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0, marginBottom: 4 }}>
+                              {prize.rank ? <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 900, color: theme.colors.primary, background: 'rgba(83,190,232,0.12)', borderRadius: 999, padding: '3px 7px' }}>{prize.rank}</span> : null}
+                              <div style={{ fontSize: 14, fontWeight: 900, color: theme.colors.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{prize.name || '名称未設定'}</div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11, fontWeight: 800, color: theme.colors.textSecondary }}>
+                              <span>{prize.wanted ? '欲しい' : '不要'}</span>
+                              <span>抽中 {prize.wonCount || 0}</span>
+                              <span>保留 {prize.keepCount || 0}</span>
+                              <span>売却 {prize.soldCount || 0}</span>
+                              {soldAmount > 0 ? <span style={{ color: theme.colors.error }}>回収 {formatCurrency(soldAmount)}</span> : null}
+                            </div>
+                            {prize.memo ? <div style={{ marginTop: 5, fontSize: 12, fontWeight: 600, color: theme.colors.textSecondary, lineHeight: 1.45 }}>{prize.memo}</div> : null}
+                          </div>
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11, fontWeight: 800, color: theme.colors.textSecondary }}>
-                          <span>{prize.wanted ? '欲しい' : '不要'}</span>
-                          <span>抽中 {prize.wonCount || 0}</span>
-                          <span>保留 {prize.keepCount || 0}</span>
-                          <span>売却 {prize.soldCount || 0}</span>
-                          {soldAmount > 0 ? <span style={{ color: theme.colors.error }}>回収 {formatCurrency(soldAmount)}</span> : null}
-                        </div>
-                        {prize.memo ? <div style={{ marginTop: 5, fontSize: 12, fontWeight: 600, color: theme.colors.textSecondary, lineHeight: 1.45 }}>{prize.memo}</div> : null}
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </ViewSection>

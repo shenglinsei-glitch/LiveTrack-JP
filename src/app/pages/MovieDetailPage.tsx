@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Actor, Movie, MovieStatus, MovieTicketType } from '@/domain/types';
+import { Actor, Anime, Movie, MovieAnimeRelationType, MovieStatus, MovieTicketType, MovieType } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -12,11 +12,14 @@ import { TagSelectInput } from '@/components/common/TagSelectInput';
 import { TagMultiSelectInput } from '@/components/common/TagMultiSelectInput';
 import { NativeDateTimeInput, centeredNativeDateTimeInputStyle } from '@/components/common/nativeDateInput';
 import { UnsavedChangesDialog } from '@/components/common/UnsavedChangesDialog';
+import { RemoteImage } from '@/components/RemoteImage';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 interface MovieDetailPageProps {
   movie: Movie;
   actors?: Actor[];
+  animes?: Anime[];
+  onOpenAnimeDetail?: (animeId: string) => void;
   onFollowActor?: (name: string) => void;
   onOpenActorDetail?: (actorId: string) => void;
   onUpdateMovie: (movie: Movie) => void;
@@ -33,6 +36,8 @@ interface MovieDetailPageProps {
 const NORMAL_STATUSES: MovieStatus[] = ['未上映', '上映中', '鑑賞予定', '鑑賞済み', '見送り', '上映終了'];
 const STAGE_GREETING_STATUSES: MovieStatus[] = ['未上映', '発売前', '抽選中', '上映中', '鑑賞予定', '鑑賞済み', '見送り', '上映終了'];
 const TICKET_TYPES: MovieTicketType[] = ['通常', '舞台挨拶'];
+const MOVIE_TYPES: MovieType[] = ['映画', '舞台', 'ミュージカル', 'アニメ劇場版', 'その他'];
+const ANIME_RELATION_TYPES: MovieAnimeRelationType[] = ['劇場版', '総集編', '続編', 'スピンオフ', '特別上映', 'その他'];
 
 const week = ['日', '月', '火', '水', '木', '金', '土'];
 const formatDateWithWeek = (date?: string) => {
@@ -209,7 +214,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </GlassCard>
 );
 
-export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors = [], onFollowActor, onOpenActorDetail, onUpdateMovie, onDeleteMovie, onBack, initialEditMode = false, initialIsNew = false, cinemas = [], movieGenres = [], onAddCinema, onAddMovieGenre }) => {
+export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors = [], animes = [], onOpenAnimeDetail, onFollowActor, onOpenActorDetail, onUpdateMovie, onDeleteMovie, onBack, initialEditMode = false, initialIsNew = false, cinemas = [], movieGenres = [], onAddCinema, onAddMovieGenre }) => {
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [isNewDraft, setIsNewDraft] = useState(initialIsNew);
   const [formData, setFormData] = useState<Movie>(movie);
@@ -226,6 +231,7 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
   const hasLotteryLink = !!(formData.status === '発売前' ? formData.saleLink : formData.lotteryUrl);
   const movieLotteryHistory = useMemo(() => ([...(formData.lotteryHistory || [])].sort((a, b) => dayjs(b.at).valueOf() - dayjs(a.at).valueOf())), [formData.lotteryHistory]);
   const availableStatuses = formData.ticketType === '舞台挨拶' ? STAGE_GREETING_STATUSES : NORMAL_STATUSES;
+  const relatedAnime = useMemo(() => animes.find((item) => item.id === formData.relatedAnimeId), [animes, formData.relatedAnimeId]);
   const normalizeActorName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
   const findFollowedActor = (name: string) => actors.find(actor => actor.isFollowed && normalizeActorName(actor.name) === normalizeActorName(name));
 
@@ -345,6 +351,7 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
             tags={
               <>
                 <StatusBadge domain="movie" status={effectiveStatus} style={{ minHeight: 28, padding: '0 12px', borderRadius: 999, fontSize: 12, lineHeight: 1 }} />
+                <DetailChip label={formData.type || '映画'} subtle />
                 <DetailChip label={formData.ticketType} subtle />
                 {!isEditMode && hasMovieWebsite ? <DetailLinkIconButton onClick={() => openExternal(formData.websiteUrl)} title="映画ホームページを開く" /> : null}
                 {!isEditMode && hasLotteryLink ? <DetailLinkIconButton onClick={() => openExternal(formData.status === '発売前' ? formData.saleLink : formData.lotteryUrl)} title={formData.status === '発売前' ? '販売ページを開く' : '抽選ページを開く'} /> : null}
@@ -369,8 +376,38 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                 <Field label="座席"><Input value={formData.seat} onChange={(v) => updateField('seat', v)} placeholder="例：C列 12番" /></Field>
                 <Field label="料金"><Input value={formData.price?.toString() || ''} onChange={(v) => updateField('price', v ? Number(v) : undefined)} placeholder="0" type="number" suffix="円" /></Field>
                 <Field label="映画ホームページURL"><Input value={formData.websiteUrl || ''} onChange={(v) => updateField('websiteUrl', v)} placeholder="https://..." /></Field>
+                <Field label="Type"><SelectRow options={MOVIE_TYPES} value={formData.type || '映画'} onChange={(v) => updateField('type', v as MovieType)} /></Field>
                 <Field label="チケット種別">{isEditMode ? <SelectRow options={TICKET_TYPES} value={formData.ticketType} onChange={(v) => updateField('ticketType', v as MovieTicketType)} /> : <StaticText>{formData.ticketType}</StaticText>}</Field>
                 <Field label="ステータス">{isEditMode ? <SelectRow options={availableStatuses} value={formData.status} onChange={(v) => updateField('status', v as MovieStatus)} /> : <StaticText>{effectiveStatus}</StaticText>}</Field>
+              </Section>
+
+              <Section title="関連アニメ">
+                <Field label="アニメ作品">
+                  <select
+                    value={formData.relatedAnimeId || ''}
+                    onChange={(e) => {
+                      const animeId = e.target.value;
+                      updateField('relatedAnimeId', animeId);
+                      if (!animeId) updateField('animeRelationType', undefined);
+                      else if (!formData.animeRelationType) updateField('animeRelationType', '劇場版');
+                    }}
+                    style={{ ...inputStyle, appearance: 'auto' }}
+                  >
+                    <option value="">関連なし</option>
+                    {animes.map((item) => (
+                      <option key={item.id} value={item.id}>{item.title}</option>
+                    ))}
+                  </select>
+                </Field>
+                {formData.relatedAnimeId ? (
+                  <Field label="関係">
+                    <SelectRow
+                      options={ANIME_RELATION_TYPES}
+                      value={formData.animeRelationType || '劇場版'}
+                      onChange={(v) => updateField('animeRelationType', v as MovieAnimeRelationType)}
+                    />
+                  </Field>
+                ) : null}
               </Section>
 
               {formData.ticketType === '舞台挨拶' && formData.status === '発売前' && (
@@ -453,11 +490,71 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                     <Value placeholder="">{formData.price !== undefined ? `${formData.price.toLocaleString()} 円` : null}</Value>
                   </div>
                   <div style={infoItemStyle}>
+                    <Label>Type</Label>
+                    <Value placeholder="">{formData.type || '映画'}</Value>
+                  </div>
+                  <div style={infoItemStyle}>
                     <Label>チケット種別</Label>
                     <Value placeholder="">{formData.ticketType}</Value>
                   </div>
                 </div>
               </ViewSection>
+
+              {relatedAnime ? (
+                <ViewSection title="関連アニメ">
+                  <button
+                    type="button"
+                    onClick={() => onOpenAnimeDetail?.(relatedAnime.id)}
+                    style={{
+                      width: '100%',
+                      border: '1px solid rgba(83,190,232,0.18)',
+                      background: 'rgba(255,255,255,0.72)',
+                      borderRadius: 18,
+                      padding: '14px 16px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      cursor: onOpenAnimeDetail ? 'pointer' : 'default',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          width: 58,
+                          height: 80,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          flexShrink: 0,
+                          background: 'rgba(83,190,232,0.08)',
+                          boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                        }}
+                      >
+                        <RemoteImage
+                          imageUrl={relatedAnime.posterUrl}
+                          alt={relatedAnime.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          fallback={(
+                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, opacity: 0.3 }}>
+                              📺
+                            </div>
+                          )}
+                        />
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 15, fontWeight: 900, color: theme.colors.textMain, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {relatedAnime.title}
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.primary, marginTop: 6 }}>
+                          {formData.animeRelationType || '劇場版'}
+                        </div>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: 20, color: theme.colors.primary, flexShrink: 0 }}>›</span>
+                  </button>
+                </ViewSection>
+              ) : null}
 
               {formData.ticketType === '舞台挨拶' && formData.status === '発売前' && (
                 <ViewSection title="舞台挨拶販売">

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Anime, Season, Episode, OriginalType, OpeningSong, EndingSong, AnimeStatus, AnimeBroadcastWeekday } from '@/domain/types';
+import { Anime, Movie, Season, Episode, OriginalType, OpeningSong, EndingSong, AnimeStatus, AnimeBroadcastWeekday } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -27,10 +27,13 @@ import { InfoItem, GenreChips, SongList } from './anime-detail/AnimeDisplayCompo
 import { DetailSection } from '@/components/detail/DetailSection';
 import { AnimeSeasonCard } from './anime-detail/AnimeSeasonCard';
 import { UnsavedChangesDialog } from '@/components/common/UnsavedChangesDialog';
+import { RemoteImage } from '@/components/RemoteImage';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 interface AnimeDetailPageProps {
   anime: Anime;
+  movies?: Movie[];
+  onOpenMovieDetail?: (movieId: string) => void;
   onUpdateAnime: (anime: Anime) => void;
   onDeleteAnime: (id: string) => void;
   onBack: () => void;
@@ -46,7 +49,7 @@ const ORIGINAL_TYPES: OriginalType[] = ['漫画', '小説', 'オリジナル', '
 const ANIME_STATUSES: AnimeStatus[] = ['放送前', '放送中', '視聴予定', '視聴中', '保留', '視聴済み', '視聴中止', '見送り'];
 const BROADCAST_WEEKDAYS: AnimeBroadcastWeekday[] = ['', '日', '月', '火', '水', '木', '金', '土'];
 
-export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, onUpdateAnime, onDeleteAnime, onBack, initialEditMode = false, initialIsNew = false, availableGenres = [], availableStudios = [], onAddAnimeGenre, onAddAnimeStudio }) => {
+export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies = [], onOpenMovieDetail, onUpdateAnime, onDeleteAnime, onBack, initialEditMode = false, initialIsNew = false, availableGenres = [], availableStudios = [], onAddAnimeGenre, onAddAnimeStudio }) => {
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [isNewDraft, setIsNewDraft] = useState(initialIsNew);
   const [draft, setDraft] = useState<Anime>(() => normalizeAnimeDraft(anime));
@@ -301,6 +304,7 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, onUpdat
     const animeOpeningSongs = asArray(anime.openingSongs);
     const animeEndingSongs = asArray(anime.endingSongs);
     const seasons = asArray(anime.seasons);
+    const relatedMovies = movies.filter((movie) => movie.relatedAnimeId === anime.id);
 
     return (
       <>
@@ -340,6 +344,72 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, onUpdat
               <InfoItem label="毎週更新">{getBroadcastText(anime.startDate, anime.broadcastWeekday) || null}</InfoItem>
             </div>
           </DetailSection>
+
+          {relatedMovies.length > 0 && (
+            <DetailSection title="関連映画" countLabel={`${relatedMovies.length}件`}>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {relatedMovies.map((movie) => (
+                  <button
+                    key={movie.id}
+                    type="button"
+                    onClick={() => onOpenMovieDetail?.(movie.id)}
+                    style={{
+                      width: '100%',
+                      border: '1px solid rgba(83,190,232,0.16)',
+                      background: 'rgba(255,255,255,0.72)',
+                      borderRadius: 18,
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      cursor: onOpenMovieDetail ? 'pointer' : 'default',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          width: 58,
+                          height: 80,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          flexShrink: 0,
+                          background: 'rgba(83,190,232,0.08)',
+                          boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                        }}
+                      >
+                        <RemoteImage
+                          imageUrl={movie.posterUrl}
+                          alt={movie.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          fallback={(
+                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, opacity: 0.3 }}>
+                              🎬
+                            </div>
+                          )}
+                        />
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: theme.colors.textMain, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {movie.title}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                          <span style={{ fontSize: 11, fontWeight: 900, color: theme.colors.primary, background: 'rgba(83,190,232,0.10)', borderRadius: 999, padding: '3px 8px' }}>
+                            {movie.animeRelationType || '劇場版'}
+                          </span>
+                          {movie.releaseDate ? (
+                            <span style={{ fontSize: 11, fontWeight: 700, color: theme.colors.textSecondary }}>{formatDateWithWeek(movie.releaseDate)}</span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: 20, color: theme.colors.primary, flexShrink: 0 }}>›</span>
+                  </button>
+                ))}
+              </div>
+            </DetailSection>
+          )}
 
           {animeGenres.length > 0 && (
             <DetailSection title="ジャンル" countLabel={`${animeGenres.length}件`}>
