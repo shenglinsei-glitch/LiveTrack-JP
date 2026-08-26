@@ -153,6 +153,7 @@ const processScheduledReminders = async (env: Env) => {
       }
 
       const remaining: StoredReminder[] = [];
+      let changed = false;
       for (const item of reminders) {
         if (!item || !Number.isFinite(item.notifyAt)) continue;
 
@@ -164,16 +165,23 @@ const processScheduledReminders = async (env: Env) => {
               tag: `favearchive-${item.id}`,
               url: item.url,
             });
+            // 送信済みの通知は一覧から削除する必要があるため、このときだけKVを書き換える。
+            changed = true;
           } catch (error) {
             console.error('Scheduled push failed:', key.name, item.id, error);
-            // 一時的な送信失敗なら次回Cronで再試行できるよう少しだけ残す。
+            // 一時的な送信失敗なら内容を変えずに残す。KV PUTは行わない。
             if (item.notifyAt >= staleBefore) remaining.push(item);
           }
         } else if (item.notifyAt > now) {
           remaining.push(item);
+        } else {
+          // 10分以上古い通知は破棄する。
+          changed = true;
         }
-        // 10分以上古い通知は送信せず破棄する。
       }
+
+      // 未来の通知がそのまま残っているだけなら何も書かない。
+      if (!changed) continue;
 
       if (remaining.length > 0) {
         await env.PUSH_SUBSCRIPTIONS.put(key.name, JSON.stringify(remaining));
@@ -205,8 +213,16 @@ export default {
       if (!body.deviceToken || !body.subscription?.endpoint || !body.subscription.keys?.p256dh || !body.subscription.keys?.auth) {
         return json({ ok: false, error: 'Invalid subscription payload.' }, 400, cors);
       }
-      await env.PUSH_SUBSCRIPTIONS.put(subscriptionKey(body.deviceToken), JSON.stringify(body.subscription));
-      return json({ ok: true }, 200, cors);
+      const key = subscriptionKey(body.deviceToken);
+      const nextValue = JSON.stringify(body.subscription);
+      const currentValue = await env.PUSH_SUBSCRIPTIONS.get(key);
+
+      if (currentValue !== nextValue) {
+        await env.PUSH_SUBSCRIPTIONS.put(key, nextValue);
+        return json({ ok: true, changed: true }, 200, cors);
+      }
+
+      return json({ ok: true, changed: false }, 200, cors);
     }
 
     if (request.method === 'POST' && url.pathname === '/sync-reminders') {
@@ -231,12 +247,26 @@ export default {
         .slice(0, 500)
         .sort((a, b) => a.notifyAt - b.notifyAt);
 
+      const key = reminderKey(body.deviceToken);
+      const currentValue = await env.PUSH_SUBSCRIPTIONS.get(key);
+
       if (normalized.length > 0) {
-        await env.PUSH_SUBSCRIPTIONS.put(reminderKey(body.deviceToken), JSON.stringify(normalized));
-      } else {
-        await env.PUSH_SUBSCRIPTIONS.delete(reminderKey(body.deviceToken));
+        const nextValue = JSON.stringify(normalized);
+
+        if (currentValue !== nextValue) {
+          await env.PUSH_SUBSCRIPTIONS.put(key, nextValue);
+          return json({ ok: true, count: normalized.length, changed: true }, 200, cors);
+        }
+
+        return json({ ok: true, count: normalized.length, changed: false }, 200, cors);
       }
-      return json({ ok: true, count: normalized.length }, 200, cors);
+
+      if (currentValue !== null) {
+        await env.PUSH_SUBSCRIPTIONS.delete(key);
+        return json({ ok: true, count: 0, changed: true }, 200, cors);
+      }
+
+      return json({ ok: true, count: 0, changed: false }, 200, cors);
     }
 
     if (request.method === 'POST' && url.pathname === '/schedule-test') {
