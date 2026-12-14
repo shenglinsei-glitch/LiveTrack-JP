@@ -43,6 +43,7 @@ interface ConcertWithMetadata extends Concert {
 
 interface TourGroupItem {
   type: 'tour_group';
+  key: string;
   tourId: string;
   status: Status;
   concerts: ConcertWithMetadata[];
@@ -148,7 +149,13 @@ const compareByArtist = (a: ConcertWithMetadata, b: ConcertWithMetadata) => {
 const groupTours = (concerts: ConcertWithMetadata[], status?: Status): TourGroupItem[] => {
   const map = new Map<string, ConcertWithMetadata[]>();
   concerts.forEach((c) => {
-    const key = c.tourId || c.tourName || c.id;
+    // Confirmed/attended performances have their own detail page and poster card.
+    // Keep undecided performances grouped by artist and tour.
+    const isIndividual = c.status === '参戦予定' || c.status === '参戦済み';
+    const tourKey = c.tourId || c.tourName || c.id;
+    const key = JSON.stringify(isIndividual
+      ? ['concert', c.artistId, tourKey, c.id]
+      : ['tour', c.artistId, tourKey]);
     const arr = map.get(key) || [];
     arr.push(c);
     map.set(key, arr);
@@ -156,7 +163,7 @@ const groupTours = (concerts: ConcertWithMetadata[], status?: Status): TourGroup
   const groups: TourGroupItem[] = [];
   map.forEach((arr, tourKey) => {
     const sorted = [...arr].sort((a, b) => compareByDate(a, b));
-    groups.push({ type: 'tour_group', tourId: tourKey, status: (status || sorted[0].status) as Status, concerts: sorted });
+    groups.push({ type: 'tour_group', key: tourKey, tourId: sorted[0].tourId, status: (status || sorted[0].status) as Status, concerts: sorted });
   });
   groups.sort((g1, g2) => compareByDate(g1.concerts[0], g2.concerts[0]));
   return groups;
@@ -174,8 +181,7 @@ const TourGroupCard: React.FC<{
   onOpenConcert: (aid: string, tid: string, cid: string) => void;
 }> = ({ artistId, tourName, artistName, imageUrl, imageId, status, concerts, onOpenArtist, onOpenConcert }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const visibleConcerts = isExpanded ? concerts : concerts.slice(0, 2);
-  const hasMore = concerts.length > 2;
+  const hasMore = concerts.length > 1;
   const firstDetailTarget = concerts.find((x) => x.status === '参戦予定' || x.status === '参戦済み') || concerts[0];
   const firstDate = formatCompactDateTime(firstDetailTarget?.concertAt || firstDetailTarget?.date, true);
   const venueText = firstDetailTarget?.venue || '会場未定';
@@ -200,7 +206,7 @@ const TourGroupCard: React.FC<{
         gap: 6,
       }}
     >
-      {visibleConcerts.map((c) => {
+      {concerts.map((c) => {
         const canOpenDetail = c.status === '参戦予定' || c.status === '参戦済み';
         return (
           <button
@@ -543,7 +549,7 @@ export const ConcertListPage: React.FC<Props> = ({
                   const main = tg.concerts[0];
                   return (
                     <TourGroupCard
-                      key={`tg-${group.status}-${tg.tourId}`}
+                      key={`tg-${group.status}-${tg.key}`}
                       artistId={main.artistId}
                       tourName={main.tourName}
                       artistName={main.artistName}
@@ -565,7 +571,7 @@ export const ConcertListPage: React.FC<Props> = ({
               const main = tg.concerts[0];
               return (
                 <TourGroupCard
-                  key={`tg-${tg.tourId}`}
+                  key={`tg-${tg.key}`}
                   artistId={main.artistId}
                   tourName={main.tourName}
                   artistName={main.artistName}
