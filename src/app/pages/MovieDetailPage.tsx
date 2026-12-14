@@ -1,3 +1,5 @@
+import { MusicInfoEditor } from '@/components/music/MusicInfoEditor';
+import { MusicInfoList } from '@/components/music/MusicInfoList';
 import React, { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { Actor, Anime, Movie, MovieAnimeRelationType, MovieStatus, MovieTicketType, MovieType } from '@/domain/types';
@@ -465,6 +467,10 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                 />
               </Section>
 
+              <Section title="音楽情報">
+                <MusicInfoEditor kind="movie" songs={formData.music || []} onChange={songs => updateField('music', songs)} />
+              </Section>
+
               <Section title="感想">
                 <textarea value={formData.memo || ''} onChange={(e) => updateField('memo', e.target.value)} placeholder="観たあとにメモを残せます" style={{ ...inputStyle, minHeight: 140, padding: 16, resize: 'vertical' }} />
               </Section>
@@ -749,6 +755,10 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                   </div>
                 </ViewSection>
               )}
+
+              {(formData.music || []).length > 0 && <ViewSection title="音楽情報" countLabel={`${formData.music!.length}曲`}>
+                <MusicInfoList songs={formData.music} showType />
+              </ViewSection>}
 
               <ViewSection title="感想" defaultOpen={!!formData.memo}>
                 <Value style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65, fontWeight: 600 }}>{formData.memo || null}</Value>

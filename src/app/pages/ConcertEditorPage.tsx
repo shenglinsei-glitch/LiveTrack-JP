@@ -1,8 +1,9 @@
+import { SongListEditor } from '@/components/music/SongListEditor';
 import React, { useState, useEffect, useRef } from 'react';
 import { theme } from '@/components/common/theme';
 import { GlassCard } from '@/components/common/GlassCard';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { Artist, Tour, Concert, Status, LotteryHistoryItem, ConcertSetlistItem, GoodsItem } from '@/domain/types';
+import { Artist, Tour, Concert, Status, LotteryHistoryItem, GoodsItem } from '@/domain/types';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { EditorBackButton } from '@/components/common/EditorBackButton';
 import { UnsavedChangesDialog } from '@/components/common/UnsavedChangesDialog';
@@ -13,6 +14,8 @@ import { TagSelectInput } from '@/components/common/TagSelectInput';
 import { DynamicListEditor } from '@/components/detail/DynamicListEditor';
 import { GoodsSection } from '@/components/detail/GoodsSection';
 import { NativeDateTimeInput } from '@/components/common/nativeDateInput';
+import { ConcertGroupEditor } from '@/components/ConcertGroupEditor';
+import { makeConcert, getConcertDefaults } from '@/domain/concertGroups';
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
@@ -121,10 +124,12 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
       concerts: Array.isArray(base.concerts) ? base.concerts : [],
     };
   };
-  const [formData, setFormData] = useState<Tour>(getInitialData());
-  const initialSnapshotRef = useRef<string>(JSON.stringify(getInitialData()));
+  const [formData, setFormData] = useState<Tour>(getInitialData);
+  const initialSnapshotRef = useRef<string>(JSON.stringify(formData));
   const [imageUrlDraft, setImageUrlDraft] = useState(formData.imageUrl);
   const [hasChanges, setHasChanges] = useState(false);
+  const [groupDraft, setGroupDraft] = useState(false);
+  const [songBatchPending, setSongBatchPending] = useState(false);
   const [expandedConcertId, setExpandedConcertId] = useState<string | null>(null);
   const [isDeleteTourModalOpen, setIsDeleteTourModalOpen] = useState(false);
   const [isDeleteConcertModalOpen, setIsDeleteConcertModalOpen] = useState<string | null>(null);
@@ -149,6 +154,14 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
   const handleSave = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
 
+    if (songBatchPending) {
+      window.alert('セットリストの一括入力を追加または上書きしてから保存してください。');
+      return false;
+    }
+    if (groupDraft) {
+      window.alert("一括追加・共通抽選の未反映の入力があります。反映するか、入力をリセットしてください。");
+      return false;
+    }
     if (!formData.name.trim()) {
       window.alert("ツアー名を入力してください。");
       return false;
@@ -171,25 +184,19 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
   };
 
   const handleAddConcert = () => {
-    const nc: Concert = {
-      id: generateId(),
-      date: 'TBD',
-      venue: '',
-      price: 0,
-      saleLink: '',
-      status: '発売前',
-      isParticipated: false,
-      imageIds: [],
-      lotteryHistory: [],
-      setlist: [],
-      goods: [],
-    };
-    setFormData(prev => ({ ...prev, concerts: [...(prev.concerts || []), nc] }));
+    if (songBatchPending && !window.confirm('未反映のセットリスト入力を破棄しますか？')) return;
+    const nc = makeConcert(formData, '');
+    setFormData(prev => ({ ...prev, concertDefaults: getConcertDefaults(prev), concerts: [...(prev.concerts || []), nc] }));
     setExpandedConcertId(nc.id);
   };
 
   const handleUpdateConcert = (id: string, updates: Partial<Concert>) =>
-    setFormData(prev => ({ ...prev, concerts: (prev.concerts || []).map(c => c.id === id ? { ...c, ...updates } : c) }));
+    setFormData(prev => ({ ...prev, concerts: (prev.concerts || []).map(c => {
+      if (c.id !== id) return c;
+      const roundFields = ['lotteryName', 'saleAt', 'deadlineAt', 'resultAt'] as const;
+      const detach = c.lotteryRoundId && (roundFields.some(k => k in updates && (updates[k] || null) !== (c[k] || null)) || (c.status === '見送' && updates.status && ['発売前', '検討中', '抽選中'].includes(updates.status))); 
+      return { ...c, ...updates, ...(detach ? { lotteryRoundId: undefined } : {}) };
+    }) }));
 
   const handleLoadImage = () => {
     if (imageUrlDraft.trim()) {
@@ -199,7 +206,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
 
 
   const backGuard = useUnsavedChangesGuard({
-    isDirty: hasChanges,
+    isDirty: hasChanges || groupDraft || songBatchPending,
     onBack: onCancel,
     onSaveAndBack: () => handleSave(),
   });
@@ -259,6 +266,8 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
           </GlassCard>
         </section>
 
+        <ConcertGroupEditor key={formData.id} tour={formData} onChange={setFormData} onDraftChange={setGroupDraft} venues={venues} onAddVenue={onAddVenue} />
+
         <section style={{ marginBottom: theme.spacing.xl }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: theme.spacing.sm }}>
             <h3 style={{ ...sectionTitleStyle, marginBottom: 0 }}>公演一覧</h3>
@@ -271,7 +280,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
 
               return (
                 <GlassCard key={c.id} padding="0" style={{ position: 'relative', zIndex: exp ? 10 : 1 }}>
-                  <div onClick={() => setExpandedConcertId(exp ? null : c.id)} style={{ padding: theme.spacing.md, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div onClick={() => { if (!songBatchPending || window.confirm('未反映のセットリスト入力を破棄しますか？')) setExpandedConcertId(exp ? null : c.id); }} style={{ padding: theme.spacing.md, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: '700', minWidth: 0, wordBreak: 'break-word' }}>{c.concertAt || c.date}</div>
                       <div style={{ fontSize: '12px', color: theme.colors.textSecondary, minWidth: 0, wordBreak: 'break-word' }}>{c.venue || '会場未入力'}</div>
@@ -285,7 +294,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
                     <div style={{ padding: theme.spacing.md, borderTop: '1px solid rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: theme.spacing.md }}>
                       {/* 基本情報 */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
-                        <Field label="ステータス"><StatusPicker value={c.status} onChange={v => handleUpdateConcert(c.id, { status: v })} /></Field>
+                        <Field label="ステータス"><StatusPicker value={c.status} onChange={v => handleUpdateConcert(c.id, { status: v, isParticipated: v === '参戦予定' || v === '参戦済み', ...(v !== c.status && (v === '発売前' || v === '検討中' || v === '抽選中') ? { lotteryResult: null } : {}) })} /></Field>
                         <Field label="会場">
                           <TagSelectInput
                             value={c.venue}
@@ -300,8 +309,8 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
                       {/* 日時 */}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
                         <Field label="開演日"><CustomDatePicker value={c.concertAt || (c.date === 'TBD' ? '' : c.date)} onChange={v => handleUpdateConcert(c.id, { concertAt: v, date: v })} placeholder="開演日を設定" /></Field>
-                        {isAttending && <Field label="開場時刻"><NativeDateTimeInput type="time" value={c.doorTime || ''} onChange={value => handleUpdateConcert(c.id, { doorTime: value })} style={inputStyle} /></Field>}
-                        {isAttending && <Field label="開演時刻"><NativeDateTimeInput type="time" value={c.startTime || ''} onChange={value => handleUpdateConcert(c.id, { startTime: value })} style={inputStyle} /></Field>}
+                        <Field label="開場時刻"><NativeDateTimeInput type="time" value={c.doorTime || ''} onChange={value => handleUpdateConcert(c.id, { doorTime: value })} style={inputStyle} /></Field>
+                        <Field label="開演時刻"><NativeDateTimeInput type="time" value={c.startTime || ''} onChange={value => handleUpdateConcert(c.id, { startTime: value })} style={inputStyle} /></Field>
                       </div>
 
                       {/* チケット情報 - 参戦予定/参戦済みの場合のみ */}
@@ -316,14 +325,14 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
                         {c.status === '発売前' && <Field label="発売日"><CustomDatePicker value={c.saleAt} onChange={v => handleUpdateConcert(c.id, { saleAt: v })} showTime /></Field>}
                         {(c.status === '検討中' || c.status === '発売前') && <Field label="締切日"><CustomDatePicker value={c.deadlineAt} onChange={v => handleUpdateConcert(c.id, { deadlineAt: v })} showTime /></Field>}
-                        {c.status === '抽選中' && <Field label="結果日"><CustomDatePicker value={c.resultAt} onChange={v => handleUpdateConcert(c.id, { resultAt: v })} showTime /></Field>}
+                        {['発売前', '検討中', '抽選中'].includes(c.status) && <Field label="結果日"><CustomDatePicker value={c.resultAt} onChange={v => handleUpdateConcert(c.id, { resultAt: v })} showTime /></Field>}
                         <Field label="チケット価格"><input type="number" value={c.price || ''} onChange={e => handleUpdateConcert(c.id, { price: Number(e.target.value) })} style={inputStyle} /></Field>
                         <Field label="抽選名"><input type="text" value={c.lotteryName || ''} onChange={e => handleUpdateConcert(c.id, { lotteryName: e.target.value })} style={inputStyle} /></Field>
                       </div>
                       <Field label="販売サイトURL"><input type="url" value={c.saleLink} onChange={e => handleUpdateConcert(c.id, { saleLink: e.target.value })} style={inputStyle} /></Field>
 
-                      {/* 抽選履歴 - 参戦予定/参戦済みの場合のみ */}
-                      {isAttending && (
+                      {/* 抽選履歴は落選・再申込時も表示 */}
+                      {(isAttending || !!c.lotteryHistory?.length) && (
                         <div>
                           <div style={{ fontSize: '12px', color: theme.colors.textSecondary, marginBottom: 8, fontWeight: 'bold' }}>抽選履歴</div>
                           <DynamicListEditor<LotteryHistoryItem>
@@ -358,25 +367,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
                       {c.status === '参戦済み' && (
                         <div>
                           <div style={{ fontSize: '12px', color: theme.colors.textSecondary, marginBottom: 8, fontWeight: 'bold' }}>セットリスト</div>
-                          <DynamicListEditor<ConcertSetlistItem>
-                            items={c.setlist || []}
-                            onChange={(items) => {
-                              const withOrder = items.map((item, idx) => ({ ...item, order: idx + 1 }));
-                              handleUpdateConcert(c.id, { setlist: withOrder });
-                            }}
-                            createNew={() => ({ id: generateId(), song: '', order: (c.setlist?.length || 0) + 1 })}
-                            itemLabel="曲"
-                            showOrder
-                            renderItem={(item, _, onUpdate) => (
-                              <input
-                                type="text"
-                                value={item.song}
-                                onChange={(e) => onUpdate({ ...item, song: e.target.value })}
-                                placeholder="曲名"
-                                style={inputStyle}
-                              />
-                            )}
-                          />
+                          <SongListEditor items={c.setlist || []} onPendingChange={setSongBatchPending} onChange={items => handleUpdateConcert(c.id, { setlist: items })} />
                         </div>
                       )}
 
@@ -403,18 +394,18 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
 
         <button
           type="button"
-          disabled={!hasChanges || !formData.name}
+          disabled={(!hasChanges && !groupDraft) || !formData.name}
           onClick={handleSave}
           style={{
             width: '100%', padding: '16px', borderRadius: '16px',
-            background: !hasChanges || !formData.name ? 'rgba(0,0,0,0.05)' : theme.colors.primary,
+            background: (!hasChanges && !groupDraft) || !formData.name ? 'rgba(0,0,0,0.05)' : theme.colors.primary,
             color: 'white', border: 'none', fontWeight: 'bold', cursor: 'pointer'
           }}
         >
           保存
         </button>
 
-        <ConfirmDialog isOpen={conflictDates.length > 0} title="重复警告" message={`同日に他公演があります：${conflictDates.join(', ')}`} confirmLabel="強制保存" onClose={() => setConflictDates([])} onConfirm={() => onSave(formData)} />
+        <ConfirmDialog isOpen={conflictDates.length > 0} title="同日公演の確認" message={`同日に他公演があります：${conflictDates.join(', ')}`} confirmLabel="強制保存" onClose={() => setConflictDates([])} onConfirm={() => { formData.concerts.forEach(c => { if (c.venue?.trim()) onAddVenue?.(c.venue.trim()); }); onSave(formData); }} />
         <UnsavedChangesDialog open={backGuard.isDialogOpen} onSaveAndBack={backGuard.saveAndBack} onDiscardAndBack={backGuard.discardAndBack} onCancel={backGuard.cancelBack} />
         <ConfirmDialog isOpen={isDeleteTourModalOpen} title="ツアー削除" message="すべて削除されます。復元不可。" confirmLabel="削除" isDestructive onClose={() => setIsDeleteTourModalOpen(false)} onConfirm={() => onDeleteTour(artistId, formData.id)} />
         <ConfirmDialog isOpen={!!isDeleteConcertModalOpen} title="公演削除" message="この公演を削除しますか？" confirmLabel="削除" isDestructive onClose={() => setIsDeleteConcertModalOpen(null)} onConfirm={() => isDeleteConcertModalOpen && setFormData(p => ({ ...p, concerts: p.concerts.filter(c => c.id !== isDeleteConcertModalOpen) }))} />

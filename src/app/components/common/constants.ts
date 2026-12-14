@@ -21,7 +21,6 @@ export const TEXT = {
   },
   ARTIST_STATUS: {
     MAIN_TOURING: 'ツアー中',
-    MAIN_NONE: '未フォロー',
   },
   CALENDAR: {
     EVENT_CONCERT: '公演',

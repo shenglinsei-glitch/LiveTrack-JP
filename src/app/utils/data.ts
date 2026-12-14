@@ -1,3 +1,5 @@
+import { MUSIC_TYPES, uniqueSongs } from '@/domain/music';
+import { weekdayKey } from '@/domain/exhibitionSchedule';
 import {
   Actor,
   Anime,
@@ -29,8 +31,13 @@ const normalizeConcert = (raw: any): Concert => {
     id: asString(item?.id, makeId(`lottery-${index}`)),
     at: asString(item?.at, new Date().toISOString()),
     result: (item?.result === 'WON' ? 'WON' : 'LOST') as 'WON' | 'LOST',
-    lotteryName: item?.lotteryName ?? raw?.lotteryName ?? null,
-    resultAt: item?.resultAt ?? raw?.resultAt ?? null,
+    lotteryName: item?.lotteryName ?? null,
+    resultAt: item?.resultAt ?? null,
+    roundId: item?.roundId,
+    saleAt: item?.saleAt,
+    deadlineAt: item?.deadlineAt,
+    price: item?.price,
+    saleLink: item?.saleLink,
   }));
 
   const setlist = asArray<any>(raw?.setlist).map((item, index) => ({
@@ -54,6 +61,7 @@ const normalizeConcert = (raw: any): Concert => {
     resultAt: raw?.resultAt ?? null,
     concertAt: raw?.concertAt ?? null,
     lotteryName: raw?.lotteryName ?? null,
+    lotteryRoundId: typeof raw?.lotteryRoundId === 'string' ? raw.lotteryRoundId : undefined,
     lotteryResult: raw?.lotteryResult ?? null,
     lotteryHistory,
     doorTime: asString(raw?.doorTime),
@@ -72,6 +80,12 @@ const normalizeTour = (raw: any): Tour => ({
   memo: raw?.memo,
   officialUrl: raw?.officialUrl,
   concerts: asArray<any>(raw?.concerts).map(normalizeConcert),
+  concertDefaults: raw?.concertDefaults ? { venue: asString(raw.concertDefaults.venue), price: asNumber(raw.concertDefaults.price), saleLink: asString(raw.concertDefaults.saleLink) } : undefined,
+  lotteryRounds: asArray<any>(raw?.lotteryRounds).map(round => ({
+    id: asString(round?.id, makeId('round')), lotteryName: asString(round?.lotteryName),
+    saleAt: round?.saleAt ?? null, deadlineAt: round?.deadlineAt ?? null, resultAt: round?.resultAt ?? null,
+    price: asNumber(round?.price), saleLink: asString(round?.saleLink),
+  })),
 });
 
 export const normalizeArtistData = (raw: any): Artist => ({
@@ -83,6 +97,11 @@ export const normalizeArtistData = (raw: any): Artist => ({
     url: asString(link?.url),
   })),
   tours: asArray<any>(raw?.tours).map(normalizeTour),
+  favoriteSongs: uniqueSongs(asArray<any>(raw?.favoriteSongs).map((item, index) => ({
+    id: asString(item?.id, makeId(`favorite-${index}`)),
+    song: asString(typeof item === 'string' ? item : item?.song ?? item?.songTitle),
+    order: asNumber(item?.order, index + 1),
+  })).sort((a, b) => a.order - b.order)),
   order: raw?.order,
 });
 
@@ -94,17 +113,22 @@ const normalizeExhibitionArtist = (raw: any, index: number): ExhibitionArtist =>
 
 const normalizeSpecialHours = (raw: any, index: number): ExhibitionSpecialHours => ({
   id: asString(raw?.id, makeId(`special-hours-${index}`)),
-  type: raw?.type === 'weekday' ? 'weekday' : 'date',
+  type: raw?.type === 'weekday' ? 'weekday' : raw?.type === 'range' ? 'range' : 'date',
+  endDate: raw?.type === 'range' ? asString(raw?.endDate) : undefined,
   dateOrWeekday: asString(raw?.dateOrWeekday ?? raw?.date ?? raw?.weekday),
   startTime: asString(raw?.startTime ?? raw?.openTime),
   endTime: asString(raw?.endTime ?? raw?.closeTime),
 });
 
-const normalizeClosedDay = (raw: any, index: number): ExhibitionClosedDay => ({
-  id: asString(raw?.id, makeId(`closed-day-${index}`)),
-  type: raw?.type === 'weekday' ? 'weekday' : 'date',
-  dateOrWeekday: asString(raw?.dateOrWeekday ?? raw?.date ?? raw?.weekday ?? raw),
-});
+const normalizeClosedDay = (raw: any, index: number): ExhibitionClosedDay => {
+  const value = asString(raw?.dateOrWeekday ?? raw?.date ?? raw?.weekday ?? raw);
+  return {
+    id: asString(raw?.id, makeId(`closed-day-${index}`)),
+    type: raw?.type === 'range' ? 'range' : raw?.type === 'weekday' || (!raw?.type && weekdayKey(value)) ? 'weekday' : 'date',
+    endDate: raw?.type === 'range' ? asString(raw?.endDate) : undefined,
+    dateOrWeekday: value,
+  };
+};
 
 const normalizeUrlItem = (raw: any, index: number): ExhibitionUrl => ({
   id: asString(raw?.id, makeId(`url-${index}`)),
@@ -157,9 +181,10 @@ export const normalizeExhibitionData = (raw: any): Exhibition => {
     regularOpenTime: asString(raw?.regularOpenTime ?? raw?.weekdayStartTime),
     regularCloseTime: asString(raw?.regularCloseTime ?? raw?.weekdayEndTime),
     specialHours: asArray<any>(raw?.specialHours).map(normalizeSpecialHours),
-    closedDates: asArray<string>(raw?.closedDates),
+    closedDates: asArray<string>(raw?.closedDates).filter(value => typeof value === 'string'),
     closedDays: asArray<any>(raw?.closedDays).map(normalizeClosedDay),
     noClosedDays: asBoolean(raw?.noClosedDays),
+    exceptionalOpenDates: asArray<string>(raw?.exceptionalOpenDates).filter(value => typeof value === 'string'),
     weekdayPrice: raw?.weekdayPrice,
     holidayPrice: raw?.holidayPrice,
     holidayPriceSameAsWeekday: asBoolean(raw?.holidayPriceSameAsWeekday, true),
@@ -210,6 +235,7 @@ export const normalizeMovieData = (raw: any): Movie => ({
   websiteUrl: raw?.websiteUrl,
   relatedAnimeId: asString(raw?.relatedAnimeId),
   animeRelationType: raw?.animeRelationType || undefined,
+  music: asArray<any>(raw?.music).map(item => ({ ...normalizeSong(item), type: MUSIC_TYPES.includes(item?.type) ? item.type : '主題歌' })),
   saleAt: raw?.saleAt,
   deadlineAt: raw?.deadlineAt,
   saleLink: raw?.saleLink,
@@ -240,6 +266,7 @@ export const normalizeActorData = (raw: any): Actor => ({
 const normalizeSong = (raw: any) => ({
   songTitle: asString(raw?.songTitle),
   artistName: asString(raw?.artistName),
+  artistId: asString(raw?.artistId) || undefined,
   coverUrl: asString(raw?.coverUrl),
   musicUrl: asString(raw?.musicUrl),
 });

@@ -1,9 +1,10 @@
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { theme } from '@/components/common/theme';
 import { TEXT } from '@/components/common/constants';
 import { Icons } from '@/components/common/IconButton';
-import { Concert, DueAction, Status } from '@/domain/types';
+import { Concert, ConcertLotteryRound, DueAction, Status } from '@/domain/types';
+import { newConcertId } from '@/domain/concertGroups';
 import { applyDecision, getDueAction } from '@/domain/logic';
 
 import { RemoteImage } from '@/components/RemoteImage';
@@ -26,6 +27,9 @@ interface Props {
   onClick: () => void;
   onUpdate: (artistId: string, tourId: string, concertId: string, updates: Partial<Concert>) => void;
   onOpenEditor: () => void;
+  roundCandidates: ConcertWithMetadata[];
+  savedRounds: ConcertLotteryRound[];
+  onApplyRound: (round: ConcertLotteryRound, ids: string[]) => void;
 }
 
 // --- Helpers copied from ConcertListPage.tsx ---
@@ -132,12 +136,33 @@ const ActionPanel: React.FC<{
   dueAction: DueAction;
   onAction: (decision: 'BUY' | 'CONSIDER' | 'SKIP' | 'WON' | 'LOST', payload?: any) => void;
   onOpenEditor: () => void;
-}> = ({ concert, dueAction, onAction, onOpenEditor }) => {
+  roundCandidates: ConcertWithMetadata[];
+  savedRounds: ConcertLotteryRound[];
+  onApplyRound: (round: ConcertLotteryRound, ids: string[]) => void;
+}> = ({ concert, dueAction, onAction, onOpenEditor, roundCandidates, savedRounds, onApplyRound }) => {
   const [lotteryName, setLotteryName] = useState(concert.lotteryName || '');
   const [resultAt, setResultAt] = useState(concert.resultAt || '');
   const [ticketPrice, setTicketPrice] = useState(concert.price ? String(concert.price) : '');
   const [saleLink, setSaleLink] = useState(concert.saleLink || '');
-  const [concertAt, setConcertAt] = useState(concert.concertAt || '');
+  const originalDateTime = concert.concertAt || concert.date;
+  const [concertAt, setConcertAt] = useState(originalDateTime === 'TBD' ? '' : (originalDateTime || '').split(/[ T]/)[0]);
+  const [doorTime, setDoorTime] = useState(concert.doorTime || '');
+  const [startTime, setStartTime] = useState(concert.startTime || originalDateTime?.match(/[ T](\d{1,2}:\d{2})/)?.[1] || '');
+  const [showWon, setShowWon] = useState(false);
+  const [selected, setSelected] = useState<string[]>([concert.concertId]);
+  const [saleAt, setSaleAt] = useState(concert.saleAt || '');
+  const [deadlineAt, setDeadlineAt] = useState(concert.deadlineAt || '');
+  useEffect(() => {
+    setLotteryName(concert.lotteryName || ''); setResultAt(concert.resultAt || '');
+    setTicketPrice(concert.price ? String(concert.price) : ''); setSaleLink(concert.saleLink || '');
+    setSaleAt(concert.saleAt || ''); setDeadlineAt(concert.deadlineAt || '');
+  }, [concert.lotteryName, concert.resultAt, concert.price, concert.saleLink, concert.saleAt, concert.deadlineAt]);
+  const selectedIds = selected.filter(id => roundCandidates.some(c => c.concertId === id));
+  const submitRound = () => {
+    const fields = { lotteryName: lotteryName.trim(), resultAt: resultAt || null, saleAt: saleAt || null, deadlineAt: deadlineAt || null, price: ticketPrice === '' ? concert.price : Number(ticketPrice), saleLink };
+    const existing = savedRounds.find(r => r.id === concert.lotteryRoundId && (Object.keys(fields) as (keyof typeof fields)[]).every(k => r[k] === fields[k]));
+    onApplyRound({ ...fields, id: existing?.id || newConcertId() }, selectedIds);
+  };
 
   const renderContent = () => {
     switch (dueAction) {
@@ -172,9 +197,19 @@ const ActionPanel: React.FC<{
                 style={smallInputStyle}
               />
             </div>
+            {roundCandidates.length > 1 && <details>
+              <summary style={{ fontSize: 12, fontWeight: 700, color: theme.colors.textSecondary }}>同じツアーの公演をまとめて申込 ({selectedIds.length}件)</summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                <button type="button" style={secondaryBtnStyle} onClick={() => setSelected(selectedIds.length === roundCandidates.length ? [concert.concertId] : roundCandidates.map(c => c.concertId))}>全公演を選択 / 解除</button>
+                {roundCandidates.map(c => <label key={c.concertId} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}><input type="checkbox" checked={selected.includes(c.concertId)} onChange={e => setSelected(old => e.target.checked ? [...new Set([...old, c.concertId])] : old.filter(id => id !== c.concertId))}/>{c.concertAt || c.date}　{c.venue}</label>)}
+                <label style={{ fontSize: 12 }}>発売・受付開始<NativeDateTimeInput type="datetime-local" value={saleAt} onChange={setSaleAt} style={smallInputStyle} allowClear={false}/></label>
+                <label style={{ fontSize: 12 }}>申込締切<NativeDateTimeInput type="datetime-local" value={deadlineAt} onChange={setDeadlineAt} style={smallInputStyle} allowClear={false}/></label>
+                <div style={{ fontSize: 11, color: theme.colors.textSecondary }}>選択した公演に上記の共通抽選情報・価格を設定します。</div>
+              </div>
+            </details>}
             <div style={{ display: 'flex', gap: '8px', minWidth: 0 }}>
-              <button onClick={() => onAction('BUY', { lotteryName, resultAt, price: ticketPrice === '' ? undefined : Number(ticketPrice), saleLink })} style={primaryBtnStyle}>
-                購入・申込
+              <button disabled={!selectedIds.length} onClick={submitRound} style={primaryBtnStyle}>
+                購入・申込{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
               </button>
               {dueAction === 'ASK_BUY_AT_SALE' && (
                 <button onClick={() => onAction('CONSIDER')} style={secondaryBtnStyle}>
@@ -194,27 +229,18 @@ const ActionPanel: React.FC<{
             <div style={{ fontSize: '12px', fontWeight: 'bold', color: theme.colors.error }}>
               {TEXT?.ALERTS?.RESULT_ANNOUNCED ?? '抽選結果が出ました'}
             </div>
-            {!concert.concertAt && (
-              <NativeDateTimeInput
-                type="datetime-local"
-                value={concertAt}
-                onChange={setConcertAt}
-                style={smallInputStyle}
-                placeholder="公演日時"
-                allowClear={false}
-              />
-            )}
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                onClick={() => onAction('WON', { concertAt: concertAt || concert.date })}
-                style={primaryBtnStyle}
-              >
-                {TEXT?.BUTTONS?.WON ?? '当選'}
-              </button>
-              <button onClick={() => onAction('LOST')} style={dangerBtnStyle}>
-                {TEXT?.BUTTONS?.LOST ?? '落選'}
-              </button>
-            </div>
+            {!showWon ? <div style={{ display: 'flex', gap: '8px' }}>
+              <button onClick={() => setShowWon(true)} style={primaryBtnStyle}>{TEXT?.BUTTONS?.WON ?? '当選'}</button>
+              <button onClick={() => onAction('LOST')} style={dangerBtnStyle}>{TEXT?.BUTTONS?.LOST ?? '落選'}</button>
+            </div> : <>
+              <div style={{ fontSize: 12, color: theme.colors.textSecondary }}>公演日時（未定の項目は空欄のまま保存できます）</div>
+              <NativeDateTimeInput type="date" value={concertAt === 'TBD' ? '' : concertAt} onChange={setConcertAt} style={smallInputStyle} allowClear={false}/>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
+                <label style={{ fontSize: 12 }}>開場<NativeDateTimeInput type="time" value={doorTime} onChange={setDoorTime} style={smallInputStyle} allowClear={false}/></label>
+                <label style={{ fontSize: 12 }}>開演<NativeDateTimeInput type="time" value={startTime} onChange={setStartTime} style={smallInputStyle} allowClear={false}/></label>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}><button onClick={() => onAction('WON', { concertAt: concertAt || concert.date, doorTime, startTime })} style={primaryBtnStyle}>当選を保存</button><button onClick={() => setShowWon(false)} style={secondaryBtnStyle}>戻る</button></div>
+            </>}
           </div>
         );
 
@@ -248,7 +274,7 @@ const ActionPanel: React.FC<{
   );
 };
 
-export const ConcertStatusCard: React.FC<Props> = ({ concert, onClick, onUpdate, onOpenEditor }) => {
+export const ConcertStatusCard: React.FC<Props> = ({ concert, onClick, onUpdate, onOpenEditor, roundCandidates, savedRounds, onApplyRound }) => {
   const statusColor = theme.colors.status[concert.status as Status] || theme.colors.primary;
   const displayImage = concert.tourImageUrl || concert.artistImageUrl;
   const displayImageId = concert.tourImageId || concert.artistImageId;
@@ -266,6 +292,7 @@ export const ConcertStatusCard: React.FC<Props> = ({ concert, onClick, onUpdate,
         deadlineAt: updated.deadlineAt ?? null,
         resultAt: updated.resultAt ?? null,
         concertAt: updated.concertAt ?? null,
+        ...(decision === 'WON' ? { date: (updated.concertAt || concert.date).split(/[ T]/)[0], doorTime: payload?.doorTime ?? concert.doorTime, startTime: payload?.startTime ?? concert.startTime } : {}),
         lotteryName: updated.lotteryName ?? null,
         lotteryResult: updated.lotteryResult ?? null,
         price: updated.price,
@@ -362,6 +389,9 @@ export const ConcertStatusCard: React.FC<Props> = ({ concert, onClick, onUpdate,
             {concert.tourName}
           </div>
 
+          <div style={{ fontSize: 12, color: theme.colors.textMain, overflowWrap: 'anywhere', marginTop: 4 }}>
+            {displayMeta.type !== '公演日' && `公演日：${formatCompactDateTime(concert.concertAt || concert.date, true) || '未設定'}　`}{concert.venue}
+          </div>
           <div
             style={{
               fontSize: '12px',
@@ -379,7 +409,7 @@ export const ConcertStatusCard: React.FC<Props> = ({ concert, onClick, onUpdate,
       </div>
 
       {dueAction && (
-        <ActionPanel concert={concert} dueAction={dueAction} onAction={handleAction} onOpenEditor={onOpenEditor} />
+        <ActionPanel key={`${concert.concertId}-${dueAction}-${concert.lotteryRoundId || ''}`} concert={concert} dueAction={dueAction} onAction={handleAction} onOpenEditor={onOpenEditor} roundCandidates={roundCandidates} savedRounds={savedRounds} onApplyRound={onApplyRound} />
       )}
     </div>
   );

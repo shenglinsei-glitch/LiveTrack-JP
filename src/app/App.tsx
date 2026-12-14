@@ -1,8 +1,11 @@
+import { AttendanceFilters, EMPTY_ATTENDANCE_FILTERS, mergeVenueNames, venueCandidates, venueKey, venueName } from '@/domain/attendance';
+import { MusicContext } from '@/components/music/MusicContext';
+import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
 
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { normalizeArtistData, normalizeExhibitionData, normalizeMovieData, normalizeActorData, normalizeAnimeData, normalizeGachaData } from '@/utils/data';
 import { safeSave, safeGet } from '@/utils/storage';
-import { PageId, Artist, Tour, DisplaySettings, Status, Concert, Exhibition, Movie, Actor, Anime, Gacha, TagMasters } from '@/domain/types';
+import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, Gacha, TagMasters } from '@/domain/types';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { ArtistListPage } from '@/pages/ArtistListPage';
@@ -29,6 +32,7 @@ import { theme } from '@/components/common/theme';
 import { getDueAction, autoAdvanceConcertStatus, autoAdvanceMovieStatus, prepareFullDataForExport, migrateAlbumImagesToIndexedDB, migrateExhibitionImagesToIndexedDB } from '@/domain/logic';
 import dayjs from 'dayjs';
 import { deriveGachaStatus } from '@/utils/gacha';
+import { applyLotteryRound } from '@/domain/concertGroups';
 import { getFormalNotificationSettings, syncScheduledPushReminders } from '@/utils/notificationSchedule';
 
 type NavContext = {
@@ -43,6 +47,7 @@ type NavContext = {
   gachaId?: string;
   fromActorId?: string;
   from?: PageId;
+  returnTo?: NavContext;
   edit?: boolean; // Navigation flag to start in edit mode
   isNew?: boolean; // New draft flag for unsaved/discard behavior
 };
@@ -96,6 +101,7 @@ export default function App() {
   const [isExhibitionMenuOpen, setIsExhibitionMenuOpen] = useState(false);
 
   const [contentActiveTab, setContentActiveTab] = useState('artists');
+  const [attendanceFilters, setAttendanceFilters] = useState<AttendanceFilters>(EMPTY_ATTENDANCE_FILTERS);
 
   const [displaySettings, setDisplaySettings] = useState<DisplaySettings>(() => {
     return safeGet<DisplaySettings>(STORAGE_KEYS.DISPLAY_SETTINGS, { showAttended: true, showSkipped: true });
@@ -143,6 +149,15 @@ export default function App() {
     const saved = safeGet<Partial<TagMasters> | null>(STORAGE_KEYS.TAG_MASTERS, null) || safeGet<Partial<TagMasters> | null>(STORAGE_KEYS.FAVE_ARCHIVE_TAGS, null);
     return normalizeTagMasters(saved || DEFAULT_TAG_MASTERS);
   });
+
+  const concertVenues = useMemo(() => venueCandidates(artists, tagMasters.venues), [artists, tagMasters.venues]);
+  const mergeConcertVenue = (source: string, target: string) => {
+    const from = venueName(source), to = venueName(target);
+    if (!from || !to || from === to || !concertVenues.includes(from) || !concertVenues.includes(to)) return;
+    setArtists(prev => mergeVenueNames(prev, from, to));
+    setTagMasters(prev => ({ ...prev, venues: [...new Set([...prev.venues.filter(v => venueName(v) !== from).map(venueName).filter(Boolean), to])] }));
+    setAttendanceFilters(prev => prev.venue === venueKey(from) ? { ...prev, venue: venueKey(to) } : prev);
+  };
 
   useEffect(() => { safeSave(STORAGE_KEYS.ARTISTS, artists); }, [artists]);
   useEffect(() => { safeSave(STORAGE_KEYS.EXHIBITIONS, exhibitions); }, [exhibitions]);
@@ -328,8 +343,8 @@ export default function App() {
     setContentActiveTab('artists');
   };
   const navigateToArtistDetail = (artistId: string, from?: PageId) => setNav({ path: 'ARTIST_DETAIL', artistId, from });
-  const navigateToArtistEditor = (artistId?: string) => setNav({ path: 'ARTIST_EDITOR', artistId });
-  const navigateToConcertEditor = (artistId: string, tourId?: string) => setNav({ path: 'CONCERT_EDITOR', artistId, tourId });
+  const navigateToArtistEditor = (artistId?: string) => setNav({ path: 'ARTIST_EDITOR', artistId, ...(nav.path === 'ARTIST_DETAIL' ? { returnTo: nav } : {}) });
+  const navigateToConcertEditor = (artistId: string, tourId?: string) => setNav({ path: 'CONCERT_EDITOR', artistId, tourId, ...(nav.path === 'ARTIST_DETAIL' && nav.returnTo ? { returnTo: nav } : {}) });
   const navigateToConcertHome = (artistId: string, tourId: string, concertId: string, from?: PageId) => setNav({ path: 'CONCERT_HOME', artistId, tourId, concertId, from });
 
   const navigateToExhibitionList = () => {
@@ -422,6 +437,7 @@ export default function App() {
       websiteUrl: '',
       relatedAnimeId: '',
       animeRelationType: undefined,
+      music: [],
       lotteryName: '',
       lotteryUrl: '',
       lotteryResultAt: '',
@@ -508,7 +524,7 @@ export default function App() {
       const exists = prev.some(a => a.id === updated.id);
       return exists ? prev.map(a => a.id === updated.id ? updated : a) : [...prev, updated];
     });
-    navigateToArtistDetail(updated.id, nav.from);
+    if (nav.returnTo) setNav(nav.returnTo); else navigateToArtistDetail(updated.id, nav.from);
   };
 
   const updateConcert = (artistId: string, tourId: string, concertId: string, updates: Partial<Concert>) => {
@@ -524,6 +540,12 @@ export default function App() {
     }));
   };
 
+  const applyConcertRound = (artistId: string, tourId: string, round: ConcertLotteryRound, concertIds: string[]) => {
+    setArtists(prev => prev.map(a => a.id !== artistId ? a : {
+      ...a, tours: a.tours.map(t => t.id !== tourId ? t : applyLotteryRound(t, round, concertIds, '抽選中')),
+    }));
+  };
+
   const upsertTour = (artistId: string, updatedTour: Tour) => {
     setArtists(prev => (prev || []).map(artist => {
       if (artist.id !== artistId) return artist;
@@ -533,7 +555,7 @@ export default function App() {
         tours: tourExists ? (artist.tours || []).map(t => t.id === updatedTour.id ? updatedTour : t) : [...(artist.tours || []), updatedTour]
       };
     }));
-    navigateToArtistDetail(artistId, nav.from);
+    if (nav.returnTo) setNav(nav.returnTo); else navigateToArtistDetail(artistId, nav.from);
   };
 
   const handlePlusClick = useCallback(() => {
@@ -603,15 +625,19 @@ export default function App() {
           <ContentPage
             activeTab={contentActiveTab}
             onTabChange={setContentActiveTab}
+            attendanceFilters={attendanceFilters}
+            onAttendanceFiltersChange={setAttendanceFilters}
+            venues={concertVenues}
+            onMergeVenue={mergeConcertVenue}
             artists={artists}
-            onOpenArtist={(id) => navigateToArtistDetail(id, 'CONTENT')}
+            onOpenArtist={(id) => contentActiveTab === 'attendance' ? setNav({ path: 'ARTIST_DETAIL', artistId: id, returnTo: { path: 'CONTENT' } }) : navigateToArtistDetail(id, 'CONTENT')}
             onOpenArtistEditor={() => navigateToArtistEditor()}
             onRefreshAll={handleRefreshAll}
             onImportData={handleImportAll}
             artistSortMode={artistSortMode}
             onSetArtistSort={setArtistSortMode}
             onUpdateOrder={(newList) => setArtists(newList.map((a, i) => ({ ...a, order: i })))}
-            onOpenConcert={(aid, tid, cid) => navigateToConcertHome(aid, tid, cid, 'CONTENT')}
+            onOpenConcert={(aid, tid, cid) => contentActiveTab === 'attendance' ? setNav({ path: 'CONCERT_HOME', artistId: aid, tourId: tid, concertId: cid, returnTo: { path: 'CONTENT' } }) : navigateToConcertHome(aid, tid, cid, 'CONTENT')}
             onCreateConcert={() => setIsArtistPickerOpen(true)}
             onUpdateConcert={updateConcert}
             concertSortMode={concertSortMode}
@@ -653,6 +679,7 @@ export default function App() {
             onOpenArtist={(id) => navigateToArtistDetail(id, 'STATUS')}
             onOpenConcertEditor={(aid, tid) => navigateToConcertEditor(aid, tid)}
             onUpdateConcert={updateConcert}
+            onApplyConcertRound={applyConcertRound}
             onOpenExhibitionDetail={navigateToExhibitionDetail}
             onUpdateExhibitionStatus={(id, updates) => {
               setExhibitions(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
@@ -700,7 +727,7 @@ export default function App() {
             movie={movie}
             actors={actors}
             animes={animes}
-            onOpenAnimeDetail={(animeId) => setNav({ path: 'ANIME_DETAIL', animeId, from: 'MOVIE_DETAIL', movieId: movie.id })}
+            onOpenAnimeDetail={(animeId) => setNav({ path: 'ANIME_DETAIL', animeId, from: 'MOVIE_DETAIL', movieId: movie.id, returnTo: nav })}
             onFollowActor={followActorByName}
             onOpenActorDetail={navigateToActorDetail}
             onUpdateMovie={(updated) => {
@@ -712,7 +739,8 @@ export default function App() {
               setContentActiveTab('movies');
             }}
             onBack={() => {
-              if (nav.from === 'ACTOR_DETAIL' && nav.fromActorId) setNav({ path: 'ACTOR_DETAIL', actorId: nav.fromActorId });
+              if (nav.returnTo) setNav(nav.returnTo);
+              else if (nav.from === 'ACTOR_DETAIL' && nav.fromActorId) setNav({ path: 'ACTOR_DETAIL', actorId: nav.fromActorId });
               else if (nav.from === 'ANIME_DETAIL' && nav.animeId) setNav({ path: 'ANIME_DETAIL', animeId: nav.animeId });
               else { setNav({ path: 'CONTENT' }); setContentActiveTab('movies'); }
             }}
@@ -748,7 +776,7 @@ export default function App() {
           <AnimeDetailPage
             anime={anime}
             movies={movies}
-            onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ANIME_DETAIL', animeId: anime.id })}
+            onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ANIME_DETAIL', animeId: anime.id, returnTo: nav })}
             availableGenres={tagMasters.animeGenres}
             availableStudios={tagMasters.animeStudios}
             onUpdateAnime={(updated) => {
@@ -763,7 +791,8 @@ export default function App() {
               setContentActiveTab('animes');
             }}
             onBack={() => {
-              if (nav.from === 'MOVIE_DETAIL' && nav.movieId) setNav({ path: 'MOVIE_DETAIL', movieId: nav.movieId });
+              if (nav.returnTo) setNav(nav.returnTo);
+              else if (nav.from === 'MOVIE_DETAIL' && nav.movieId) setNav({ path: 'MOVIE_DETAIL', movieId: nav.movieId });
               else {
                 setNav({ path: 'CONTENT' });
                 setContentActiveTab('animes');
@@ -856,12 +885,19 @@ export default function App() {
             artistId={nav.artistId!}
             artist={artist}
             settings={displaySettings}
+            onOpenAttendance={() => {
+              setAttendanceFilters({ ...EMPTY_ATTENDANCE_FILTERS, artistId: artist.id });
+              setContentActiveTab('attendance');
+              setNav({ path: 'CONTENT' });
+              runAutoAdvance();
+            }}
             onOpenArtistEditor={navigateToArtistEditor}
             onOpenConcertEditor={navigateToConcertEditor}
-            onOpenConcertHome={(aid, tid, cid) => navigateToConcertHome(aid, tid, cid, nav.from)}
+            onOpenConcertHome={(aid, tid, cid) => nav.returnTo ? setNav({ path: 'CONCERT_HOME', artistId: aid, tourId: tid, concertId: cid, returnTo: nav }) : navigateToConcertHome(aid, tid, cid, nav.from)}
             onChangeSettings={s => setDisplaySettings(p => ({...p, ...s}))}
             onBack={() => {
-              if (nav.from === 'CALENDAR') setNav({ path: 'CALENDAR' });
+              if (nav.returnTo) setNav(nav.returnTo);
+              else if (nav.from === 'CALENDAR') setNav({ path: 'CALENDAR' });
               else if (nav.from === 'STATUS') setNav({ path: 'STATUS' });
               else if (nav.from === 'CONCERT_LIST' || nav.from === 'CONTENT') { setContentActiveTab('concerts'); setNav({ path: 'CONTENT' }); }
               else navigateToArtistList();
@@ -882,12 +918,14 @@ export default function App() {
             tour={tour}
             concert={concert}
             onBack={() => {
-              if (nav.from === 'CALENDAR') setNav({ path: 'CALENDAR' });
+              if (nav.returnTo) setNav(nav.returnTo);
+              else if (nav.from === 'CALENDAR') setNav({ path: 'CALENDAR' });
               else if (nav.from === 'STATUS') setNav({ path: 'STATUS' });
               else { setContentActiveTab('concerts'); setNav({ path: 'CONTENT' }); }
             }}
-            onOpenArtistDetail={(aid) => navigateToArtistDetail(aid, 'CONCERT_LIST')}
+            onOpenArtistDetail={(aid) => nav.returnTo?.path === 'ARTIST_DETAIL' && nav.returnTo.artistId === aid ? setNav(nav.returnTo) : nav.returnTo?.path === 'CONTENT' && contentActiveTab === 'attendance' ? setNav({ path: 'ARTIST_DETAIL', artistId: aid, returnTo: nav }) : navigateToArtistDetail(aid, 'CONCERT_LIST')}
             onOpenConcertEditor={navigateToConcertEditor}
+            onUpdateSetlist={items => updateConcert(artist.id, tour.id, concert.id, { setlist: items })}
             onUpdateConcertAlbum={(aid, tid, cid, imgs) => updateConcert(aid, tid, cid, { imageIds: imgs })}
           />
         );
@@ -897,8 +935,14 @@ export default function App() {
           artistId={nav.artistId}
           artist={artists.find(a => a.id === nav.artistId)}
           onSave={upsertArtist}
-          onCancel={() => nav.artistId ? navigateToArtistDetail(nav.artistId, nav.from) : navigateToArtistList()}
-          onDeleteArtist={id => { setArtists(p => p.filter(a => a.id !== id)); navigateToArtistList(); }}
+          onCancel={() => nav.returnTo ? setNav(nav.returnTo) : nav.artistId ? navigateToArtistDetail(nav.artistId, nav.from) : navigateToArtistList()}
+          onDeleteArtist={id => {
+            const name = artists.find(a => a.id === id)?.name;
+            setArtists(p => p.filter(a => a.id !== id));
+            setMovies(p => p.map(m => ({ ...m, music: unlinkArtistMusic(m.music, id, name) })));
+            setAnimes(p => p.map(a => ({ ...a, openingSongs: unlinkArtistMusic(a.openingSongs, id, name), endingSongs: unlinkArtistMusic(a.endingSongs, id, name), seasons: a.seasons?.map(season => ({ ...season, openingSongs: unlinkArtistMusic(season.openingSongs, id, name), endingSongs: unlinkArtistMusic(season.endingSongs, id, name) })) })));
+            navigateToArtistList();
+          }}
         />
       );
       case 'CONCERT_EDITOR': {
@@ -911,9 +955,9 @@ export default function App() {
             tour={artist.tours.find(t => t.id === nav.tourId)}
             allArtists={artists}
             onSave={t => upsertTour(artist.id, t)}
-            onCancel={() => navigateToArtistDetail(artist.id, nav.from)}
-            onDeleteTour={(aid, tid) => { setArtists(p => p.map(a => a.id !== aid ? a : { ...a, tours: a.tours.filter(tour => tour.id !== tid) })); navigateToArtistDetail(aid, nav.from); }}
-            venues={tagMasters.venues}
+            onCancel={() => nav.returnTo ? setNav(nav.returnTo) : navigateToArtistDetail(artist.id, nav.from)}
+            onDeleteTour={(aid, tid) => { setArtists(p => p.map(a => a.id !== aid ? a : { ...a, tours: a.tours.filter(tour => tour.id !== tid) })); if (nav.returnTo) setNav(nav.returnTo); else navigateToArtistDetail(aid, nav.from); }}
+            venues={concertVenues}
             onAddVenue={(v) => addTagToMasters('venues', v)}
           />
         );
@@ -927,10 +971,18 @@ export default function App() {
       <Layout
         currentPath={nav.path}
         onNavigate={p => setNav({ path: p })}
-        onPlusClick={nav.path === 'CONTENT' || nav.path === 'HOME' ? handlePlusClick : undefined}
+        onPlusClick={nav.path === 'HOME' || (nav.path === 'CONTENT' && contentActiveTab !== 'attendance') ? handlePlusClick : undefined}
         hasConcertAlert={hasGlobalConcertAlert}
       >
-        {renderPage()}
+        <MusicContext.Provider value={{
+          artists, movies, animes,
+          openArtist: artistId => setNav({ path: 'ARTIST_DETAIL', artistId, returnTo: nav }),
+          openWork: (kind, id) => setNav(kind === '映画' ? { path: 'MOVIE_DETAIL', movieId: id, returnTo: nav } : { path: 'ANIME_DETAIL', animeId: id, returnTo: nav }),
+          toggleFavorite: (artistId, title) => setArtists(prev => prev.map(a => a.id === artistId ? { ...a, favoriteSongs: toggleFavorite(a.favoriteSongs || [], title) } : a)),
+          saveFavorites: (artistId, items) => setArtists(prev => prev.map(a => a.id === artistId ? { ...a, favoriteSongs: uniqueSongs(items) } : a)),
+        }}>
+          {renderPage()}
+        </MusicContext.Provider>
       </Layout>
       {isArtistPickerOpen && (
         <div style={overlayStyle}>

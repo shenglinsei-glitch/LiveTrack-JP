@@ -579,6 +579,11 @@ export const applyDecision = (
       result,
       lotteryName: payload?.lotteryName ?? concert.lotteryName ?? null,
       resultAt: payload?.resultAt ?? concert.resultAt ?? null,
+      roundId: concert.lotteryRoundId,
+      saleAt: concert.saleAt,
+      deadlineAt: concert.deadlineAt,
+      price: concert.price,
+      saleLink: concert.saleLink,
     };
     const prev = concert.lotteryHistory ?? [];
     return { ...concert, lotteryHistory: [...prev, item] };
@@ -588,7 +593,8 @@ export const applyDecision = (
     case 'BUY':
       return { 
         ...concert, 
-        status: '抽選中', 
+        status: '抽選中',
+        lotteryResult: null,
         lotteryName: payload?.lotteryName ?? concert.lotteryName,
         resultAt: payload?.resultAt ?? concert.resultAt,
         price: payload?.price ?? concert.price,
@@ -601,12 +607,13 @@ export const applyDecision = (
     case 'WON':
       return { 
         ...withLotteryHistory('WON'),
-        status: '参戦予定', 
+        status: '参戦予定',
+        isParticipated: true,
         lotteryResult: 'WON',
         concertAt: payload?.concertAt ?? (concert.concertAt || concert.date)
       };
     case 'LOST':
-      return { ...withLotteryHistory('LOST'), status: '見送', lotteryResult: 'LOST' };
+      return { ...withLotteryHistory('LOST'), status: '見送', lotteryResult: 'LOST', isParticipated: false };
     default:
       return concert;
   }
@@ -627,12 +634,12 @@ const pickArtistSubStatus = (concerts: Concert[]): Status | null => {
 };
 
 export const calcArtistStatus = (artist: Artist): {
-  main: string;
+  main: typeof TEXT.ARTIST_STATUS.MAIN_TOURING | null;
   sub: Status | null;
 } => {
   const allConcerts = (artist.tours || []).flatMap(t => t.concerts || []);
   const hasActiveTour = allConcerts.some(c => TOUR_ACTIVE_STATUSES.includes(c.status));
-  const main: string = hasActiveTour ? TEXT.ARTIST_STATUS.MAIN_TOURING : TEXT.ARTIST_STATUS.MAIN_NONE;
+  const main = hasActiveTour ? TEXT.ARTIST_STATUS.MAIN_TOURING : null;
   const sub = main === TEXT.ARTIST_STATUS.MAIN_TOURING ? pickArtistSubStatus(allConcerts) : null;
 
   return { main, sub };
@@ -724,7 +731,7 @@ export const checkGlobalDateConflicts = (allArtists: Artist[], currentTourId: st
     if (tour.id === currentTourId) return;
     (tour.concerts || []).forEach(concert => {
       const d = concert.concertAt || concert.date;
-      if (d !== TEXT.GLOBAL.TBD && d) otherDates.add(d.split(' ')[0]);
+      if (d !== TEXT.GLOBAL.TBD && d) otherDates.add(d.split(/[ T]/)[0].replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1'));
     });
   }));
   const conflicts = new Set<string>();
@@ -732,7 +739,7 @@ export const checkGlobalDateConflicts = (allArtists: Artist[], currentTourId: st
   (formConcerts || []).forEach(c => {
     const d = c.concertAt || c.date;
     if (d === TEXT.GLOBAL.TBD || !d) return;
-    const dateOnly = d.split(' ')[0];
+    const dateOnly = d.split(/[ T]/)[0].replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1');
     if (otherDates.has(dateOnly) || currentDatesInForm.has(dateOnly)) conflicts.add(dateOnly);
     currentDatesInForm.add(dateOnly);
   });

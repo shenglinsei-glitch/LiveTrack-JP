@@ -1,3 +1,7 @@
+import { ArtistAttendanceSection } from '@/components/detail/ArtistAttendanceSection';
+import { EditableSongsSection } from '@/components/music/EditableSongsSection';
+import { RelatedWorksSection } from '@/components/music/RelatedWorksSection';
+import { useMusic } from '@/components/music/MusicContext';
 import React, { useState, useMemo } from 'react';
 import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
 import { DetailHeader, DetailChip } from '@/components/detail/DetailHeader';
@@ -15,6 +19,7 @@ interface Props {
   artist: Artist;
   settings: DisplaySettings;
   onOpenArtistEditor: (artistId: string) => void;
+  onOpenAttendance: () => void;
   onOpenConcertEditor: (artistId: string, tourId?: string) => void;
   onOpenConcertHome: (artistId: string, tourId: string, concertId: string) => void;
   onChangeSettings: (settings: Partial<DisplaySettings>) => void;
@@ -195,8 +200,10 @@ export const ArtistDetailPage: React.FC<Props> = ({
   onOpenArtistEditor, 
   onOpenConcertEditor, 
   onOpenConcertHome,
+  onOpenAttendance,
   onBack 
 }) => {
+  const { saveFavorites } = useMusic();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   
@@ -276,7 +283,7 @@ export const ArtistDetailPage: React.FC<Props> = ({
           }
           tags={
             <>
-              <DetailChip label={status.main} bg={dotColor} textColor={dotColor === '#E2E8F0' ? theme.colors.text : '#fff'} />
+              {status.main === TEXT.ARTIST_STATUS.MAIN_TOURING && <DetailChip label={status.main} bg={dotColor} textColor={dotColor === '#E2E8F0' ? theme.colors.text : '#fff'} />}
               <DetailChip label={`${concertCount || tourCount}公演`} subtle />
             </>
           }
@@ -340,7 +347,8 @@ export const ArtistDetailPage: React.FC<Props> = ({
         </div>
       )}
 
-      <DetailSection title="公演スケジュール" defaultOpen style={{ marginBottom: 120 }}>
+      {!isSelectionMode && <ArtistAttendanceSection artist={artist} onOpenAttendance={onOpenAttendance} />}
+      <DetailSection title="公演スケジュール" defaultOpen>
         {processedTours.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '44px 24px', color: theme.colors.textWeak }}>
             <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.3 }}>🎪</div>
@@ -424,6 +432,10 @@ export const ArtistDetailPage: React.FC<Props> = ({
           </div>
         )}
       </DetailSection>
+      {!isSelectionMode && <>
+        <EditableSongsSection key={artist.id} title="お気に入り曲" items={artist.favoriteSongs || []} onSave={items => saveFavorites(artist.id, items)} unique />
+        <RelatedWorksSection key={`works-${artist.id}`} artistId={artist.id} />
+      </>}
 
       {!isSelectionMode && (
         <IconButton 

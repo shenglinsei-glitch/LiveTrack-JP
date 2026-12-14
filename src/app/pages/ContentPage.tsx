@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
+import { AttendancePage } from '@/pages/AttendancePage';
+import { AttendanceFilters } from '@/domain/attendance';
 import { ArtistListPage } from '@/pages/ArtistListPage';
 import { ConcertListPage } from '@/pages/ConcertListPage';
 import { ExhibitionsPage } from '@/pages/ExhibitionsPage';
@@ -17,6 +19,10 @@ import { deriveGachaStatus } from '@/utils/gacha';
 interface ContentPageProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
+  attendanceFilters: AttendanceFilters;
+  onAttendanceFiltersChange: (filters: AttendanceFilters) => void;
+  venues: string[];
+  onMergeVenue: (source: string, target: string) => void;
 
   artists: Artist[];
   onOpenArtist: (artistId: string) => void;
@@ -63,7 +69,7 @@ interface ContentPageProps {
   onImport: (data: any) => void;
 }
 
-type LeafTab = 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'actors' | 'animes' | 'gachas';
+type LeafTab = 'attendance' | 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'actors' | 'animes' | 'gachas';
 type TopTab = 'music' | 'exhibitions' | 'movies' | 'animes' | 'gachas';
 
 const getTopTab = (leaf: string): TopTab => {
@@ -145,6 +151,7 @@ type SearchContext = {
 const SEARCH_CONTEXT_LABELS: Record<LeafTab, string> = {
   artists: 'アーティスト',
   concerts: '公演',
+  attendance: '参戦記録',
   exhibitions: '展覧',
   movies: '映画',
   actors: '出演者',
@@ -201,7 +208,7 @@ const getExhibitionStatusLabel = (exhibition: Exhibition) => {
 
 const getArtistStatusLabel = (artist: Artist) => {
   const status = calcArtistStatus(artist);
-  return `${status.main}${status.sub ? ` / ${status.sub}` : ''}`;
+  return status.main === 'ツアー中' ? `${status.main}${status.sub ? ` / ${status.sub}` : ''}` : '';
 };
 
 const buildSearchContext = (args: {
@@ -266,11 +273,12 @@ const buildSearchContext = (args: {
     };
   }
 
-  if (args.leafTab === 'concerts') {
+  if (args.leafTab === 'concerts' || args.leafTab === 'attendance') {
     const results: SearchableResult[] = [];
     (args.artists || []).forEach((artist) => {
       (artist.tours || []).forEach((tour) => {
         (tour.concerts || []).forEach((concert) => {
+          if (args.leafTab === 'attendance' && concert.status !== '参戦済み') return;
           const date = concert.concertAt || concert.date;
           results.push({
             id: `${artist.id}:${tour.id}:${concert.id}`,
@@ -507,7 +515,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const secondaryGap = isCompact ? 16 : 9;
   const contentReservedHeight = topNavHeight + secondaryGap + 26;
 
-  const leafTab = (['artists', 'concerts', 'exhibitions', 'movies', 'actors', 'animes', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
+  const leafTab = (['artists', 'concerts', 'attendance', 'exhibitions', 'movies', 'actors', 'animes', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
   const topTab = getTopTab(leafTab);
 
   const closeAllMenus = () => {
@@ -703,6 +711,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
       <SegmentButton active={leafTab === 'artists'} onClick={() => { closeAllMenus(); props.onTabChange('artists'); }}>アーティスト</SegmentButton>
       <SecondaryDivider />
       <SegmentButton active={leafTab === 'concerts'} onClick={() => { closeAllMenus(); props.onTabChange('concerts'); }}>公演</SegmentButton>
+      <SecondaryDivider />
+      <SegmentButton active={leafTab === 'attendance'} onClick={() => { closeAllMenus(); props.onRefreshAll(); props.onTabChange('attendance'); }}>参戦記録</SegmentButton>
     </div>
   ) : topTab === 'movies' ? (
     <div style={secondaryTabsStyle}>
@@ -719,7 +729,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
         onTabChange={setTopTab}
         onRefresh={props.onRefreshAll}
         tabs={tabs}
-        leftControl={leftControl}
+        leftControl={leafTab === 'attendance' ? undefined : leftControl}
         rightControl={rightControl}
       />
 
@@ -779,6 +789,9 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             onExport={props.onExport}
             onImportData={props.onImportData}
           />
+        )}
+        {leafTab === 'attendance' && (
+          <AttendancePage artists={props.artists} filters={props.attendanceFilters} onChangeFilters={props.onAttendanceFiltersChange} venues={props.venues} onMergeVenue={props.onMergeVenue} onOpenArtist={props.onOpenArtist} onOpenConcert={props.onOpenConcert} />
         )}
         {leafTab === 'exhibitions' && (
           <ExhibitionsPage

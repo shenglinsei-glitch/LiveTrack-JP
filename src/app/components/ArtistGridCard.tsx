@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Artist, Status } from '@/domain/types';
+import { countAttended } from '@/domain/attendance';
 import { calcArtistStatus } from '@/domain/logic';
 import { PosterCard } from '@/components/common/PosterCard';
 import { theme } from '@/components/common/theme';
@@ -35,12 +36,15 @@ export const ArtistGridCard: React.FC<ArtistGridCardProps> = ({
 
   const displayImage = imageUrl || artist?.imageUrl;
   const displayTitle = overrideTitle || artist?.name || '';
-  const displaySubtitle = overrideSubtitle || (status ? `${status.main}${status.sub ? ` / ${TEXT.STATUS[status.sub]}` : ''}` : '');
-
-  const meta = !hideStatus && displaySubtitle ? (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-      <span style={{ width: 6, height: 6, borderRadius: '50%', background: dotColor, boxShadow: `0 0 8px ${dotColor}aa`, flexShrink: 0 }} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displaySubtitle}</span>
+  const isTouring = status?.main === TEXT.ARTIST_STATUS.MAIN_TOURING;
+  const displaySubtitle = overrideSubtitle || (isTouring && status ? `${status.main}${status.sub ? ` / ${TEXT.STATUS[status.sub]}` : ''}` : '');
+  const meta = !hideStatus ? (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+      {displaySubtitle && <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <span style={{ width: 6, height: 6, borderRadius: '50%', background: dotColor, boxShadow: `0 0 8px ${dotColor}aa`, flexShrink: 0 }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displaySubtitle}</span>
+      </span>}
+      {artist && <span>参戦 {countAttended(artist)}回</span>}
     </span>
   ) : undefined;
 

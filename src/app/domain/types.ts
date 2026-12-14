@@ -80,6 +80,7 @@ export interface Concert {
   resultAt?: string | null;
   concertAt?: string | null;
   lotteryName?: string | null;
+  lotteryRoundId?: string;
   lotteryResult?: 'WON' | 'LOST' | null;
 
   /**
@@ -105,8 +106,23 @@ export interface LotteryHistoryItem {
   result: 'WON' | 'LOST';
   /** 抽選名（例：FC先行） */
   lotteryName?: string | null;
+  roundId?: string;
+  saleAt?: string | null;
+  deadlineAt?: string | null;
+  price?: number;
+  saleLink?: string;
   /** 結果発表日時（保存されている resultAt のスナップショット） */
   resultAt?: string | null;
+}
+
+export interface ConcertLotteryRound {
+  id: string;
+  lotteryName: string;
+  saleAt: string | null;
+  deadlineAt: string | null;
+  resultAt: string | null;
+  price: number;
+  saleLink: string;
 }
 
 export interface Tour {
@@ -116,6 +132,8 @@ export interface Tour {
   memo?: string;
   concerts: Concert[];
   officialUrl?: string;
+  concertDefaults?: { venue: string; price: number; saleLink: string };
+  lotteryRounds?: ConcertLotteryRound[];
 }
 
 export interface Artist {
@@ -124,6 +142,7 @@ export interface Artist {
   imageUrl: string;
   links: SiteLink[];
   tours: Tour[];
+  favoriteSongs?: ConcertSetlistItem[];
   order?: number;
 }
 
@@ -140,16 +159,18 @@ export interface ExhibitionArtist {
 
 export interface ExhibitionSpecialHours {
   id: string;
-  type: 'date' | 'weekday'; // date specific or weekday recurring
-  dateOrWeekday: string; // YYYY-MM-DD or 日/月/火/水/木/金/土
+  type: 'date' | 'weekday' | 'range';
+  dateOrWeekday: string; // YYYY-MM-DD (range start) or 日/月/火/水/木/金/土
+  endDate?: string; // inclusive range end
   startTime: string; // HH:mm
   endTime: string; // HH:mm
 }
 
 export interface ExhibitionClosedDay {
   id: string;
-  type: 'date' | 'weekday';
-  dateOrWeekday: string; // YYYY-MM-DD or 日/月/火/水/木/金/土
+  type: 'date' | 'weekday' | 'range';
+  dateOrWeekday: string; // YYYY-MM-DD (range start) or 日/月/火/水/木/金/土
+  endDate?: string; // inclusive range end
 }
 
 export interface ExhibitionUrl {
@@ -186,6 +207,7 @@ export interface Exhibition {
   closedDates?: string[]; // 休館日 YYYY-MM-DD or 曜日 (legacy)
   closedDays?: ExhibitionClosedDay[]; // NEW: 休館日（推奨）
   noClosedDays?: boolean; // NEW: 会期中無休
+  exceptionalOpenDates?: string[]; // 例外開館日
 
   // Pricing
   weekdayPrice?: number; // legacy
@@ -260,6 +282,7 @@ export interface Movie {
   // アニメ作品との関連付け（映画側を正として保存し、アニメ側は逆引き表示）
   relatedAnimeId?: string;
   animeRelationType?: MovieAnimeRelationType;
+  music?: MusicInfo[];
 
   saleAt?: string;
   deadlineAt?: string;
@@ -292,19 +315,17 @@ export type OriginalType = '漫画' | '小説' | 'オリジナル' | 'その他'
 export type AnimeStatus = '放送前' | '放送中' | '視聴予定' | '視聴中' | '保留' | '視聴済み' | '視聴中止' | '見送り';
 export type AnimeBroadcastWeekday = '' | '日' | '月' | '火' | '水' | '木' | '金' | '土';
 
-export interface OpeningSong {
+export type MusicType = '主題歌' | '挿入歌' | 'OP' | 'ED' | 'その他';
+export interface MusicInfo {
   songTitle: string;
   artistName: string;
+  artistId?: string;
   coverUrl?: string;
   musicUrl?: string;
+  type?: MusicType;
 }
-
-export interface EndingSong {
-  songTitle: string;
-  artistName: string;
-  coverUrl?: string;
-  musicUrl?: string;
-}
+export type OpeningSong = MusicInfo;
+export type EndingSong = MusicInfo;
 
 export interface Episode {
   id: string;

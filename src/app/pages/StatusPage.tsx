@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { theme } from '@/components/common/theme';
 import { GlassCard } from '@/components/common/GlassCard';
-import { Artist, Concert, Exhibition, StatusItem, Movie, Anime, AnimeStatus, Season } from '@/domain/types';
+import { Artist, Concert, ConcertLotteryRound, Exhibition, StatusItem, Movie, Anime, AnimeStatus, Season } from '@/domain/types';
 import { generateStatusItems } from '@/utils/statusGenerator';
 import { TopCapsuleNav } from '@/components/TopCapsuleNav';
-import { applyMovieLotteryDecision, getDueAction, getAnimeDotColor, parseConcertDate } from '@/domain/logic';
+import { applyMovieLotteryDecision, checkGlobalDateConflicts, getDueAction, getAnimeDotColor, parseConcertDate } from '@/domain/logic';
 import { ConcertStatusCard } from '@/components/ConcertStatusCard';
 import { ExhibitionStatusCard } from '@/components/ExhibitionStatusCard';
 import { MovieStatusCard, MovieLotteryActionState, MovieLotteryApplyActionState } from '@/components/MovieStatusCard';
@@ -19,6 +19,7 @@ interface Props {
   onOpenConcert: (aid: string, tid: string, cid: string) => void;
   onOpenArtist: (artistId: string) => void;
   onOpenConcertEditor: (aid: string, tid: string) => void;
+  onApplyConcertRound: (aid: string, tid: string, round: ConcertLotteryRound, ids: string[]) => void;
   onUpdateConcert: (aid: string, tid: string, cid: string, updates: Partial<Concert>) => void;
   onOpenExhibitionDetail: (id: string) => void;
   onUpdateExhibitionStatus: (id: string, updates: Partial<Exhibition>) => void;
@@ -109,6 +110,7 @@ export const StatusPage: React.FC<Props> = ({
   onOpenArtist,
   onOpenConcertEditor,
   onUpdateConcert,
+  onApplyConcertRound,
   onOpenExhibitionDetail,
   onUpdateExhibitionStatus,
   onOpenMovieDetail,
@@ -477,7 +479,19 @@ export const StatusPage: React.FC<Props> = ({
             if (item.raw.status === '参戦予定' || item.raw.status === '参戦済み') onOpenConcert(item.raw.artistId, item.raw.tourId, item.raw.concertId);
             else onOpenArtist(item.raw.artistId);
           }}
-          onUpdate={onUpdateConcert}
+          onUpdate={(aid, tid, cid, updates) => {
+            const original = item.raw as Concert;
+            const oldDate = (original.concertAt || original.date || '').split(/[ T]/)[0];
+            if (updates.date && updates.date !== oldDate) {
+              const others = artists.map(a => ({ ...a, tours: a.tours.map(t => ({ ...t, concerts: t.concerts.filter(c => !(a.id === aid && t.id === tid && c.id === cid)) })) }));
+              const conflicts = checkGlobalDateConflicts(others, '', [{ ...original, ...updates }]);
+              if (conflicts.length && !window.confirm(`同日に他の公演があります：${conflicts.join(', ')}。保存しますか？`)) return;
+            }
+            onUpdateConcert(aid, tid, cid, updates);
+          }}
+          onApplyRound={(round, ids) => onApplyConcertRound(item.raw.artistId, item.raw.tourId, round, ids)}
+          roundCandidates={allItems.filter(other => other.type === 'concert' && other.raw.artistId === item.raw.artistId && other.raw.tourId === item.raw.tourId && ['ASK_BUY_AT_SALE','ASK_BUY_AT_DEADLINE'].includes(getDueAction(other.raw) || '')).map(other => other.raw)}
+          savedRounds={artists.find(a => a.id === item.raw.artistId)?.tours.find(t => t.id === item.raw.tourId)?.lotteryRounds || []}
           onOpenEditor={() => onOpenConcertEditor(item.raw.artistId, item.raw.tourId)}
         />
       );
@@ -548,7 +562,26 @@ export const StatusPage: React.FC<Props> = ({
         <h3 style={{ fontSize: '13px', fontWeight: '900', color: theme.colors.textSecondary, marginBottom: '12px', paddingLeft: '4px', letterSpacing: '0.02em' }}>
           {title} ({items.length})
         </h3>
-        {items.map(renderItem)}
+        {(() => {
+          const grouped = new Map<string, StatusItem[]>();
+          for (const item of items) {
+            if (item.type !== 'concert' || !item.raw.lotteryRoundId || getDueAction(item.raw) !== 'ASK_RESULT') continue;
+            const key = JSON.stringify([item.raw.artistId, item.raw.tourId, item.raw.lotteryRoundId]);
+            grouped.set(key, [...(grouped.get(key) || []), item]);
+          }
+          const rendered = new Set<string>();
+          return items.map(item => {
+            const key = item.type === 'concert' && getDueAction(item.raw) === 'ASK_RESULT' ? JSON.stringify([item.raw.artistId, item.raw.tourId, item.raw.lotteryRoundId]) : '';
+            const group = grouped.get(key);
+            if (!group || group.length < 2) return renderItem(item);
+            if (rendered.has(key)) return null;
+            rendered.add(key);
+            return <div key={key} style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 24, padding: 10, marginBottom: 12, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, padding: '4px 8px 10px', overflowWrap: 'anywhere' }}>{item.raw.tourName} ・ {item.raw.lotteryName || '抽選'} ({group.length}公演)</div>
+              {group.map(renderItem)}
+            </div>;
+          });
+        })()}
       </div>
     );
   };

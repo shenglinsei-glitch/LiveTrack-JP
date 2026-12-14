@@ -155,6 +155,7 @@ export const TagManagementPage: React.FC<TagManagementPageProps> = ({
         ...artist,
         tours: artist.tours.map((tour) => ({
           ...tour,
+          concertDefaults: tour.concertDefaults ? { ...tour.concertDefaults, venue: tour.concertDefaults.venue === oldValue ? newValue : tour.concertDefaults.venue } : undefined,
           concerts: tour.concerts.map((concert) => ({
             ...concert,
             venue: concert.venue === oldValue ? newValue : concert.venue,

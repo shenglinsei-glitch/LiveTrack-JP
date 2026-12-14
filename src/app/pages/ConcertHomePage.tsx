@@ -1,3 +1,4 @@
+import { EditableSongsSection } from '@/components/music/EditableSongsSection';
 import React, { useMemo } from 'react';
 import { theme } from '@/components/common/theme';
 import { DetailHeader, DetailChip, DetailLinkIconButton } from '@/components/detail/DetailHeader';
@@ -5,7 +6,7 @@ import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
 import { DetailSection } from '@/components/detail/DetailSection';
 import { InfoRow, InfoGrid } from '@/components/detail/InfoRow';
 import { AlbumSection } from '@/components/detail/AlbumSection';
-import { Artist, Tour, Concert } from '@/domain/types';
+import { Artist, Tour, Concert, ConcertSetlistItem } from '@/domain/types';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { GoodsSection } from '@/components/detail/GoodsSection';
 import dayjs from 'dayjs';
@@ -19,6 +20,7 @@ interface Props {
   onBack: () => void;
   onOpenArtistDetail: (artistId: string) => void;
   onOpenConcertEditor: (artistId: string, tourId: string) => void;
+  onUpdateSetlist: (items: ConcertSetlistItem[]) => void;
   onUpdateConcertAlbum: (artistId: string, tourId: string, concertId: string, imageIds: string[]) => void;
 }
 
@@ -39,6 +41,7 @@ export const ConcertHomePage: React.FC<Props> = ({
   onBack,
   onOpenArtistDetail,
   onOpenConcertEditor,
+  onUpdateSetlist,
   onUpdateConcertAlbum
 }) => {
   const bgUrl = tour.imageUrl || artist.imageUrl || '';
@@ -67,7 +70,7 @@ export const ConcertHomePage: React.FC<Props> = ({
   // セットリスト
   const setlist = useMemo(() => {
     const list = concert.setlist || [];
-    return list.sort((a, b) => a.order - b.order);
+    return [...list].sort((a, b) => a.order - b.order);
   }, [concert.setlist]);
 
   const hasSetlist = setlist.length > 0;
@@ -185,38 +188,8 @@ export const ConcertHomePage: React.FC<Props> = ({
       )}
 
       {/* ライブセットリスト */}
-      {hasSetlist && (
-        <DetailSection title="ライブセットリスト">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {setlist.map((item, idx) => (
-              <div
-                key={item.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '8px 12px',
-                  background: 'rgba(0,0,0,0.02)',
-                  borderRadius: 10,
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 800,
-                    color: theme.colors.textSecondary,
-                    minWidth: 30,
-                  }}
-                >
-                  {idx + 1}.
-                </div>
-                <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: theme.colors.text }}>
-                  {item.song}
-                </div>
-              </div>
-            ))}
-          </div>
-        </DetailSection>
+      {(hasSetlist || concert.status === '参戦済み') && (
+        <EditableSongsSection key={concert.id} title="ライブセットリスト" items={setlist} onSave={onUpdateSetlist} favoriteArtistId={artist.id} />
       )}
 
       {/* グッズ */}

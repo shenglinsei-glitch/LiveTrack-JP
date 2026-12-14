@@ -3,7 +3,9 @@
   "name": "favearchive-push",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-11",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "ALLOWED_ORIGIN": "https://shenglinsei-glitch.github.io"
   },
@@ -24,10 +26,9 @@
   "migrations": [
     {
       "tag": "v1-delayed-push",
-      "new_sqlite_classes": ["DelayedPush"]
+      "new_sqlite_classes": [
+        "DelayedPush"
+      ]
     }
-  ],
-  "triggers": {
-    "crons": ["* * * * *"]
-  }
+  ]
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import dayjs from 'dayjs';
 import { CalendarEvent, Exhibition } from '@/domain/types';
+import { formatExhibitionHours, resolveExhibitionHours } from '@/domain/exhibitionSchedule';
 import { Icons } from '@/components/common/IconButton';
 import { theme } from '@/components/common/theme';
 import { TEXT } from '@/components/common/constants';
@@ -89,7 +90,8 @@ export const CalendarEventList: React.FC<Props> = ({
         <div style={{ fontSize: '12px', color: theme.colors.textSecondary, fontWeight: 700 }}>
           {dayjs(ex.startDate).format('YYYY/MM/DD')} 〜 {dayjs(ex.endDate).format('YYYY/MM/DD')}
           <br />
-          {ex.venueName || ex.venue}
+          {ex.venueTags?.filter(Boolean).join('、') || ex.venueName || ex.venue}
+          {selectedDateKey && <div style={{ marginTop: 3, color: resolveExhibitionHours(ex, selectedDateKey).kind === 'closed' ? theme.colors.warning : theme.colors.textMain }}>{formatExhibitionHours(ex, selectedDateKey)}</div>}
         </div>
       </div>
       <Icons.ChevronLeft style={{ transform: 'rotate(180deg)', width: '16px', height: '16px', color: '#CBD5E1' }} />

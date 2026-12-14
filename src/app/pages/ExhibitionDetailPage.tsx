@@ -12,13 +12,15 @@ import { DynamicListEditor } from '@/components/detail/DynamicListEditor';
 import { GoodsSection } from '@/components/detail/GoodsSection';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
-import { Exhibition, ExhibitionSpecialHours, ExhibitionClosedDay, ExhibitionUrl, ExhibitionArtist } from '@/domain/types';
+import { Exhibition, ExhibitionUrl, ExhibitionArtist } from '@/domain/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useRemoteImage } from '@/components/RemoteImage';
 import { getEffectiveExhibitionStatus } from '@/domain/logic';
 import { NativeDateTimeInput } from '@/components/common/nativeDateInput';
 import { UnsavedChangesDialog } from '@/components/common/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { ExhibitionScheduleEditor } from '@/components/detail/ExhibitionScheduleEditor';
+import { describeTargets, getClosedRules, groupSpecialHours, formatExhibitionHours, dateKey } from '@/domain/exhibitionSchedule';
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
@@ -251,25 +253,31 @@ export const ExhibitionDetailPage: React.FC<ExhibitionDetailPageProps> = ({
           {formData.specialHours && formData.specialHours.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: theme.colors.textSecondary, marginBottom: 8 }}>特別時間</div>
-              {formData.specialHours.map(sh => (
-                <div key={sh.id} style={{ fontSize: 14, fontWeight: 600, color: theme.colors.text, marginBottom: 4 }}>
-                  {sh.dateOrWeekday} {sh.startTime}〜{sh.endTime}
+              {groupSpecialHours(formData.specialHours).map(group => (
+                <div key={group[0].id} style={{ fontSize: 14, fontWeight: 600, color: theme.colors.text, marginBottom: 8, overflowWrap: 'anywhere' }}>
+                  <div style={{ fontSize: 12, color: theme.colors.textSecondary }}>{describeTargets(group)}</div>
+                  {group[0].startTime || '通常'} 〜 {group[0].endTime || '通常'}
                 </div>
               ))}
             </div>
           )}
 
-          {formData.noClosedDays ? (
-            <InfoRow label="休館日" value="会期中無休" />
-          ) : (
-            formData.closedDays && formData.closedDays.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: theme.colors.textSecondary, marginBottom: 8 }}>休館日</div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: theme.colors.text }}>
-                  {formData.closedDays.map(cd => cd.dateOrWeekday).join(', ')}
+          {formData.noClosedDays ? <InfoRow label="休館日" value="会期中無休" /> : (
+            <>
+              {getClosedRules(formData).length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: theme.colors.textSecondary, marginBottom: 8 }}>休館日</div>
+                  {(['weekday', 'date', 'range'] as const).map(type => {
+                    const rules = getClosedRules(formData).filter(r => r.type === type);
+                    return rules.length ? <div key={type} style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere', marginBottom: 4 }}>{describeTargets(rules)}</div> : null;
+                  })}
                 </div>
-              </div>
-            )
+              )}
+              {!!formData.exceptionalOpenDates?.length && <InfoRow label="例外開館日" value={formData.exceptionalOpenDates.join('、')} />}
+            </>
+          )}
+          {dateKey(formData.startDate) && dateKey(formData.endDate) && dayjs().format('YYYY-MM-DD') >= dateKey(formData.startDate) && dayjs().format('YYYY-MM-DD') <= dateKey(formData.endDate) && (
+            <InfoRow label="本日の開館情報" value={formatExhibitionHours(formData, dayjs().format('YYYY-MM-DD'))} />
           )}
         </DetailSection>
       ) : (
@@ -291,84 +299,7 @@ export const ExhibitionDetailPage: React.FC<ExhibitionDetailPageProps> = ({
             </FormField>
           </div>
 
-          <FormField label="特別時間">
-            <DynamicListEditor<ExhibitionSpecialHours>
-              items={formData.specialHours || []}
-              onChange={items => setFormData(p => ({ ...p, specialHours: items }))}
-              createNew={() => ({ id: generateId(), type: 'date', dateOrWeekday: '', startTime: '', endTime: '' })}
-              itemLabel="特別時間"
-              renderItem={(item, _, onUpdate) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <select value={item.type} onChange={e => onUpdate({ ...item, type: e.target.value as 'date' | 'weekday' })} style={inputStyle}>
-                    <option value="date">日付指定</option>
-                    <option value="weekday">曜日指定</option>
-                  </select>
-                  {item.type === 'date' ? (
-                    <NativeDateTimeInput type="date" value={item.dateOrWeekday} onChange={value => onUpdate({ ...item, dateOrWeekday: value })} style={inputStyle} />
-                  ) : (
-                    <select value={item.dateOrWeekday} onChange={e => onUpdate({ ...item, dateOrWeekday: e.target.value })} style={inputStyle}>
-                      <option value="">曜日を選択</option>
-                      <option value="日">日曜日</option>
-                      <option value="月">月曜日</option>
-                      <option value="火">火曜日</option>
-                      <option value="水">水曜日</option>
-                      <option value="木">木曜日</option>
-                      <option value="金">金曜日</option>
-                      <option value="土">土曜日</option>
-                    </select>
-                  )}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                    <NativeDateTimeInput type="time" value={item.startTime} onChange={value => onUpdate({ ...item, startTime: value })} style={inputStyle} placeholder="開館" />
-                    <NativeDateTimeInput type="time" value={item.endTime} onChange={value => onUpdate({ ...item, endTime: value })} style={inputStyle} placeholder="閉館" />
-                  </div>
-                </div>
-              )}
-            />
-          </FormField>
-
-          <FormField label="">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={formData.noClosedDays || false}
-                onChange={e => setFormData(p => ({ ...p, noClosedDays: e.target.checked }))}
-              />
-              <span style={{ fontSize: 14, fontWeight: 600 }}>会期中無休</span>
-            </label>
-          </FormField>
-
-          {!formData.noClosedDays && (
-            <FormField label="休館日">
-              <DynamicListEditor<ExhibitionClosedDay>
-                items={formData.closedDays || []}
-                onChange={items => setFormData(p => ({ ...p, closedDays: items }))}
-                createNew={() => ({ id: generateId(), type: 'weekday', dateOrWeekday: '' })}
-                itemLabel="休館日"
-                renderItem={(item, _, onUpdate) => (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <select value={item.type} onChange={e => onUpdate({ ...item, type: e.target.value as 'date' | 'weekday' })} style={{ ...inputStyle, flex: 1 }}>
-                      <option value="date">日付指定</option>
-                      <option value="weekday">曜日指定</option>
-                    </select>
-                    {item.type === 'date' ? (
-                      <NativeDateTimeInput type="date" value={item.dateOrWeekday} onChange={value => onUpdate({ ...item, dateOrWeekday: value })} style={inputStyle} containerStyle={{ flex: 2 }} />
-                    ) : (
-                      <select value={item.dateOrWeekday} onChange={e => onUpdate({ ...item, dateOrWeekday: e.target.value })} style={{ ...inputStyle, flex: 2 }}>
-                        <option value="">曜日を選択</option>
-                        <option value="日">日曜日</option>
-                        <option value="月">月曜日</option>
-                        <option value="火">火曜日</option>
-                        <option value="水">水曜日</option>
-                        <option value="木">木曜日</option>
-                        <option value="金">金曜日</option>
-                        <option value="土">土曜日</option>
-                      </select>
-                    )}
-                  </div>
-                )}
-              />
-            </FormField>
-          )}
+          <ExhibitionScheduleEditor exhibition={formData} onChange={patch => setFormData(p => ({ ...p, ...patch }))} />
         </FormSection>
       )}
 

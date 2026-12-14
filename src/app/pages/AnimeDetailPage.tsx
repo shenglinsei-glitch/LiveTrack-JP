@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Anime, Movie, Season, Episode, OriginalType, OpeningSong, EndingSong, AnimeStatus, AnimeBroadcastWeekday } from '@/domain/types';
+import { Anime, Movie, Season, Episode, OriginalType, AnimeStatus, AnimeBroadcastWeekday } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -23,6 +23,7 @@ import {
   normalizeAnimeDraft,
 } from '@/utils/animeStatusHelpers';
 import { Input, TextArea, DateField, CollapseChevron, StatusPill, inputStyle, selectStyle, sectionCardStyle, responsiveTwoColumnStyle } from './anime-detail/AnimeSharedStyles';
+import { MusicInfoEditor } from '@/components/music/MusicInfoEditor';
 import { InfoItem, GenreChips, SongList } from './anime-detail/AnimeDisplayComponents';
 import { DetailSection } from '@/components/detail/DetailSection';
 import { AnimeSeasonCard } from './anime-detail/AnimeSeasonCard';
@@ -194,74 +195,6 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies 
     const season = asArray(draft.seasons)[seasonIndex];
     if (!season) return;
     updateSeason(seasonIndex, { episodes: asArray(season.episodes).filter((_, i) => i !== episodeIndex) });
-  };
-
-  const addOpeningSong = (seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      updateSeason(seasonIndex, { openingSongs: [...(season.openingSongs || []), { songTitle: '', artistName: '', coverUrl: '', musicUrl: '' }] });
-    } else {
-      updateDraft({ openingSongs: [...(draft.openingSongs || []), { songTitle: '', artistName: '', coverUrl: '', musicUrl: '' }] });
-    }
-  };
-
-  const updateOpeningSong = (songIndex: number, updates: Partial<OpeningSong>, seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      const newSongs = [...asArray(season.openingSongs)];
-      newSongs[songIndex] = { ...newSongs[songIndex], ...updates };
-      updateSeason(seasonIndex, { openingSongs: newSongs });
-    } else {
-      const newSongs = [...(draft.openingSongs || [])];
-      newSongs[songIndex] = { ...newSongs[songIndex], ...updates };
-      updateDraft({ openingSongs: newSongs });
-    }
-  };
-
-  const removeOpeningSong = (songIndex: number, seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      updateSeason(seasonIndex, { openingSongs: (season.openingSongs || []).filter((_, i) => i !== songIndex) });
-    } else {
-      updateDraft({ openingSongs: (draft.openingSongs || []).filter((_, i) => i !== songIndex) });
-    }
-  };
-
-  const addEndingSong = (seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      updateSeason(seasonIndex, { endingSongs: [...(season.endingSongs || []), { songTitle: '', artistName: '', coverUrl: '', musicUrl: '' }] });
-    } else {
-      updateDraft({ endingSongs: [...(draft.endingSongs || []), { songTitle: '', artistName: '', coverUrl: '', musicUrl: '' }] });
-    }
-  };
-
-  const updateEndingSong = (songIndex: number, updates: Partial<EndingSong>, seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      const newSongs = [...asArray(season.endingSongs)];
-      newSongs[songIndex] = { ...newSongs[songIndex], ...updates };
-      updateSeason(seasonIndex, { endingSongs: newSongs });
-    } else {
-      const newSongs = [...(draft.endingSongs || [])];
-      newSongs[songIndex] = { ...newSongs[songIndex], ...updates };
-      updateDraft({ endingSongs: newSongs });
-    }
-  };
-
-  const removeEndingSong = (songIndex: number, seasonIndex?: number) => {
-    if (seasonIndex !== undefined) {
-      const season = asArray(draft.seasons)[seasonIndex];
-      if (!season) return;
-      updateSeason(seasonIndex, { endingSongs: (season.endingSongs || []).filter((_, i) => i !== songIndex) });
-    } else {
-      updateDraft({ endingSongs: (draft.endingSongs || []).filter((_, i) => i !== songIndex) });
-    }
   };
 
   const addGenre = (seasonIndex?: number) => {
@@ -597,40 +530,12 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies 
 
         <GlassCard style={sectionCardStyle}>
           <SectionTitle title="オープニング曲" />
-          {(draft.openingSongs || []).map((song, idx) => (
-            <div key={idx} style={{ marginBottom: 12, padding: 12, background: 'rgba(0,0,0,0.02)', borderRadius: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                <Label>OP {idx + 1}</Label>
-                <IconButton icon={<Icons.Trash />} onClick={() => removeOpeningSong(idx)} />
-              </div>
-              <div style={{ marginBottom: 8 }}>
-                <Input value={song.songTitle} onChange={(v) => updateOpeningSong(idx, { songTitle: v })} placeholder="曲名" />
-              </div>
-              <Input value={song.artistName} onChange={(v) => updateOpeningSong(idx, { artistName: v })} placeholder="アーティスト名" />
-              <div style={{ marginTop: 8 }}><Input value={song.coverUrl || ''} onChange={(v) => updateOpeningSong(idx, { coverUrl: v })} placeholder="ジャケット画像URL" /></div>
-              <div style={{ marginTop: 8 }}><Input value={song.musicUrl || ''} onChange={(v) => updateOpeningSong(idx, { musicUrl: v })} placeholder="楽曲リンクURL" /></div>
-            </div>
-          ))}
-          <button onClick={() => addOpeningSong()} style={{ width: '100%', padding: 12, borderRadius: 12, border: '1px dashed rgba(15,23,42,0.2)', background: 'transparent', color: theme.colors.primary, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>+ OP曲を追加</button>
+          <MusicInfoEditor kind="OP" songs={draft.openingSongs || []} onChange={songs => updateDraft({ openingSongs: songs })} />
         </GlassCard>
 
         <GlassCard style={sectionCardStyle}>
           <SectionTitle title="エンディング曲" />
-          {(draft.endingSongs || []).map((song, idx) => (
-            <div key={idx} style={{ marginBottom: 12, padding: 12, background: 'rgba(0,0,0,0.02)', borderRadius: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                <Label>ED {idx + 1}</Label>
-                <IconButton icon={<Icons.Trash />} onClick={() => removeEndingSong(idx)} />
-              </div>
-              <div style={{ marginBottom: 8 }}>
-                <Input value={song.songTitle} onChange={(v) => updateEndingSong(idx, { songTitle: v })} placeholder="曲名" />
-              </div>
-              <Input value={song.artistName} onChange={(v) => updateEndingSong(idx, { artistName: v })} placeholder="アーティスト名" />
-              <div style={{ marginTop: 8 }}><Input value={song.coverUrl || ''} onChange={(v) => updateEndingSong(idx, { coverUrl: v })} placeholder="ジャケット画像URL" /></div>
-              <div style={{ marginTop: 8 }}><Input value={song.musicUrl || ''} onChange={(v) => updateEndingSong(idx, { musicUrl: v })} placeholder="楽曲リンクURL" /></div>
-            </div>
-          ))}
-          <button onClick={() => addEndingSong()} style={{ width: '100%', padding: 12, borderRadius: 12, border: '1px dashed rgba(15,23,42,0.2)', background: 'transparent', color: theme.colors.primary, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>+ ED曲を追加</button>
+          <MusicInfoEditor kind="ED" songs={draft.endingSongs || []} onChange={songs => updateDraft({ endingSongs: songs })} />
         </GlassCard>
 
         <GlassCard style={sectionCardStyle}>
@@ -730,40 +635,12 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies 
 
                   <div style={{ marginBottom: 14 }}>
                     <Label>オープニング曲</Label>
-                    {(season.openingSongs || []).map((song, sIdx) => (
-                      <div key={sIdx} style={{ marginBottom: 8, padding: 10, background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700 }}>OP {sIdx + 1}</span>
-                          <IconButton icon={<Icons.Trash />} onClick={() => removeOpeningSong(sIdx, seasonIdx)} />
-                        </div>
-                        <div style={{ marginBottom: 6 }}>
-                          <Input value={song.songTitle} onChange={(v) => updateOpeningSong(sIdx, { songTitle: v }, seasonIdx)} placeholder="曲名" />
-                        </div>
-                        <Input value={song.artistName} onChange={(v) => updateOpeningSong(sIdx, { artistName: v }, seasonIdx)} placeholder="アーティスト名" />
-                        <div style={{ marginTop: 6 }}><Input value={song.coverUrl || ''} onChange={(v) => updateOpeningSong(sIdx, { coverUrl: v }, seasonIdx)} placeholder="ジャケット画像URL" /></div>
-                        <div style={{ marginTop: 6 }}><Input value={song.musicUrl || ''} onChange={(v) => updateOpeningSong(sIdx, { musicUrl: v }, seasonIdx)} placeholder="楽曲リンクURL" /></div>
-                      </div>
-                    ))}
-                    <button onClick={() => addOpeningSong(seasonIdx)} style={{ width: '100%', padding: 8, borderRadius: 10, border: '1px dashed rgba(15,23,42,0.15)', background: 'transparent', color: theme.colors.primary, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ OP曲追加</button>
+                    <MusicInfoEditor kind="OP" songs={season.openingSongs || []} onChange={songs => updateSeason(seasonIdx, { openingSongs: songs })} />
                   </div>
 
                   <div style={{ marginBottom: 14 }}>
                     <Label>エンディング曲</Label>
-                    {(season.endingSongs || []).map((song, sIdx) => (
-                      <div key={sIdx} style={{ marginBottom: 8, padding: 10, background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700 }}>ED {sIdx + 1}</span>
-                          <IconButton icon={<Icons.Trash />} onClick={() => removeEndingSong(sIdx, seasonIdx)} />
-                        </div>
-                        <div style={{ marginBottom: 6 }}>
-                          <Input value={song.songTitle} onChange={(v) => updateEndingSong(sIdx, { songTitle: v }, seasonIdx)} placeholder="曲名" />
-                        </div>
-                        <Input value={song.artistName} onChange={(v) => updateEndingSong(sIdx, { artistName: v }, seasonIdx)} placeholder="アーティスト名" />
-                        <div style={{ marginTop: 6 }}><Input value={song.coverUrl || ''} onChange={(v) => updateEndingSong(sIdx, { coverUrl: v }, seasonIdx)} placeholder="ジャケット画像URL" /></div>
-                        <div style={{ marginTop: 6 }}><Input value={song.musicUrl || ''} onChange={(v) => updateEndingSong(sIdx, { musicUrl: v }, seasonIdx)} placeholder="楽曲リンクURL" /></div>
-                      </div>
-                    ))}
-                    <button onClick={() => addEndingSong(seasonIdx)} style={{ width: '100%', padding: 8, borderRadius: 10, border: '1px dashed rgba(15,23,42,0.15)', background: 'transparent', color: theme.colors.primary, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ ED曲追加</button>
+                    <MusicInfoEditor kind="ED" songs={season.endingSongs || []} onChange={songs => updateSeason(seasonIdx, { endingSongs: songs })} />
                   </div>
 
                   <div style={{ marginBottom: 14 }}>
