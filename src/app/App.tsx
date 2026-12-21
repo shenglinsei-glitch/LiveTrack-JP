@@ -5,7 +5,7 @@ import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { normalizeArtistData, normalizeExhibitionData, normalizeMovieData, normalizeActorData, normalizeAnimeData, normalizeGachaData } from '@/utils/data';
 import { safeSave, safeGet } from '@/utils/storage';
-import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, Gacha, TagMasters } from '@/domain/types';
+import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, AnimeExtraField, Gacha, TagMasters } from '@/domain/types';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { ArtistListPage } from '@/pages/ArtistListPage';
@@ -177,6 +177,18 @@ export default function App() {
       (anime.seasons || []).forEach((season) => (season.genres || []).forEach((genre) => { if (genre?.trim()) set.add(genre.trim()); }));
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+  }, [animes]);
+  const availableAnimeExtraFields = useMemo(() => {
+    const candidates = new Map<string, Pick<AnimeExtraField, 'category' | 'label'>>();
+    animes.forEach(anime => {
+      [anime, ...(anime.seasons || [])].forEach(item => {
+        (item.extraFields || []).forEach(({ category, label }) => {
+          const name = label.trim();
+          if (name) candidates.set(`${category}:${name}`, { category, label: name });
+        });
+      });
+    });
+    return Array.from(candidates.values());
   }, [animes]);
   useEffect(() => { safeSave(STORAGE_KEYS.DISPLAY_SETTINGS, displaySettings); }, [displaySettings]);
   useEffect(() => { safeSave(STORAGE_KEYS.ARTIST_SORT, artistSortMode); }, [artistSortMode]);
@@ -779,6 +791,7 @@ export default function App() {
             onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ANIME_DETAIL', animeId: anime.id, returnTo: nav })}
             availableGenres={tagMasters.animeGenres}
             availableStudios={tagMasters.animeStudios}
+            availableExtraFields={availableAnimeExtraFields}
             onUpdateAnime={(updated) => {
               setAnimes(prev => prev.map(a => a.id === updated.id ? normalizeAnimeData(updated) : a));
             }}

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { AnimeExtraField } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 import { Label, Value } from '@/components/detail/DetailText';
 import { infoItemStyle, chipWrapStyle } from './AnimeSharedStyles';
@@ -13,6 +14,16 @@ export const InfoItem: React.FC<{ label: string; children?: React.ReactNode }> =
     </div>
   );
 };
+
+export const ExtraInfoItems: React.FC<{ fields?: AnimeExtraField[] }> = ({ fields }) => (
+  <>
+    {asArray(fields).filter(field => field.label?.trim() && field.value?.trim()).map(field => (
+      <InfoItem key={field.id} label={field.category === 'cast' ? `キャスト：${field.label}` : field.label}>
+        {field.value}
+      </InfoItem>
+    ))}
+  </>
+);
 
 export const GenreChips: React.FC<{ genres?: string[] }> = ({ genres }) => {
   const values = asArray(genres).filter(Boolean);

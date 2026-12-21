@@ -3,6 +3,7 @@ import { weekdayKey } from '@/domain/exhibitionSchedule';
 import {
   Actor,
   Anime,
+  AnimeExtraField,
   AnimeStatus,
   Gacha,
   GachaKind,
@@ -280,6 +281,20 @@ const normalizeEpisode = (raw: any, index: number) => ({
   watchedDate: asString(raw?.watchedDate),
 });
 
+const normalizeAnimeExtraFields = (raw: unknown): AnimeExtraField[] => {
+  const ids = new Set<string>();
+  return (Array.isArray(raw) ? raw : []).flatMap((field, index) => {
+    const label = asString(field?.label).trim();
+    const value = asString(field?.value).trim();
+    if (!label || !value) return [];
+    let id = asString(field?.id) || makeId(`anime-field-${index}`);
+    while (ids.has(id)) id = makeId(`anime-field-${index}`);
+    ids.add(id);
+    const category = field?.category === 'staff' || field?.category === 'cast' ? field.category : 'other';
+    return [{ id, category, label, value }];
+  });
+};
+
 const normalizeSeason = (raw: any, index: number) => ({
   id: asString(raw?.id, makeId(`season-${index}`)),
   seasonNumber: asString(raw?.seasonNumber),
@@ -290,6 +305,7 @@ const normalizeSeason = (raw: any, index: number) => ({
   endDate: asString(raw?.endDate),
   studio: asString(raw?.studio),
   director: asString(raw?.director),
+  extraFields: normalizeAnimeExtraFields(raw?.extraFields),
   originalType: raw?.originalType,
   originalTitle: asString(raw?.originalTitle),
   openingSongs: asArray<any>(raw?.openingSongs).map(normalizeSong),
@@ -318,6 +334,7 @@ export const normalizeAnimeData = (raw: any): Anime => ({
   endDate: asString(raw?.endDate),
   studio: asString(raw?.studio),
   director: asString(raw?.director),
+  extraFields: normalizeAnimeExtraFields(raw?.extraFields),
   originalType: raw?.originalType,
   originalTitle: asString(raw?.originalTitle),
   openingSongs: asArray<any>(raw?.openingSongs).map(normalizeSong),

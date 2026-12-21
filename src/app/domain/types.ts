@@ -336,6 +336,16 @@ export interface Episode {
   watchedDate?: string;
 }
 
+export type AnimeExtraFieldCategory = 'staff' | 'cast' | 'other';
+
+// Optional user-defined metadata, independent for a work and each season.
+export interface AnimeExtraField {
+  id: string;
+  category: AnimeExtraFieldCategory;
+  label: string;
+  value: string;
+}
+
 export interface Season {
   id: string;
   seasonNumber?: string;
@@ -346,6 +356,7 @@ export interface Season {
   endDate?: string;
   studio?: string;
   director?: string;
+  extraFields?: AnimeExtraField[];
   originalType?: OriginalType;
   originalTitle?: string;
   openingSongs?: OpeningSong[];
@@ -374,6 +385,7 @@ export interface Anime {
   endDate?: string;
   studio?: string;
   director?: string;
+  extraFields?: AnimeExtraField[];
   originalType?: OriginalType;
   originalTitle?: string;
   openingSongs?: OpeningSong[];

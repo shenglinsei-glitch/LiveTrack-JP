@@ -4,7 +4,7 @@ import { theme } from '@/components/common/theme';
 import { GlassCard } from '@/components/common/GlassCard';
 import { Label, Value } from '@/components/detail/DetailText';
 import { DetailLinkIconButton } from '@/components/detail/DetailHeader';
-import { InfoItem, GenreChips, SongList } from './AnimeDisplayComponents';
+import { InfoItem, GenreChips, SongList, ExtraInfoItems } from './AnimeDisplayComponents';
 import { CollapseChevron, StatusPill, infoGridStyle } from './AnimeSharedStyles';
 import { asArray, getSeasonDisplayTitle, formatDateWithWeek, getBroadcastText, openExternalUrl } from '@/utils/animeStatusHelpers';
 
@@ -93,6 +93,9 @@ export const SeasonDetailContent: React.FC<{
         <InfoItem label="放送終了日">{formatDateWithWeek(season.endDate) || null}</InfoItem>
         <InfoItem label="アニメーション制作">{season.studio || null}</InfoItem>
         <InfoItem label="監督">{season.director || null}</InfoItem>
+        <InfoItem label="原作種別">{season.originalType || null}</InfoItem>
+        <InfoItem label="原作作者">{season.originalTitle || null}</InfoItem>
+        <ExtraInfoItems fields={season.extraFields} />
         <InfoItem label="評価">{season.rating !== undefined ? `★ ${season.rating.toFixed(1)} / 5` : null}</InfoItem>
         <InfoItem label="集数">{season.totalEpisodes !== undefined && season.totalEpisodes > 0 ? `全${season.totalEpisodes}話` : null}</InfoItem>
         <InfoItem label="毎週更新">{getBroadcastText(season.startDate, season.broadcastWeekday) || null}</InfoItem>
