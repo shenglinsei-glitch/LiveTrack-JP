@@ -1,3 +1,5 @@
+import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
+import { formatAnnouncementDate } from '@/domain/partialDate';
 import { SongListEditor } from '@/components/music/SongListEditor';
 import React, { useState, useEffect, useRef } from 'react';
 import { theme } from '@/components/common/theme';
@@ -282,7 +284,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
                 <GlassCard key={c.id} padding="0" style={{ position: 'relative', zIndex: exp ? 10 : 1 }}>
                   <div onClick={() => { if (!songBatchPending || window.confirm('未反映のセットリスト入力を破棄しますか？')) setExpandedConcertId(exp ? null : c.id); }} style={{ padding: theme.spacing.md, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: '700', minWidth: 0, wordBreak: 'break-word' }}>{c.concertAt || c.date}</div>
+                      <div style={{ fontWeight: '700', minWidth: 0, wordBreak: 'break-word' }}>{formatAnnouncementDate(c.concertAt || c.date)}</div>
                       <div style={{ fontSize: '12px', color: theme.colors.textSecondary, minWidth: 0, wordBreak: 'break-word' }}>{c.venue || '会場未入力'}</div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -308,7 +310,7 @@ export const ConcertEditorPage: React.FC<Props> = ({ artistId, tourId, tour, all
 
                       {/* 日時 */}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
-                        <Field label="開演日"><CustomDatePicker value={c.concertAt || (c.date === 'TBD' ? '' : c.date)} onChange={v => handleUpdateConcert(c.id, { concertAt: v, date: v })} placeholder="開演日を設定" /></Field>
+                        <Field label="開演日"><AnnouncementDatePicker value={c.concertAt || c.date} onChange={v => handleUpdateConcert(c.id, { concertAt: v, date: v })} style={nativeDateInputStyle} placeholder="開演日" /></Field>
                         <Field label="開場時刻"><NativeDateTimeInput type="time" value={c.doorTime || ''} onChange={value => handleUpdateConcert(c.id, { doorTime: value })} style={inputStyle} /></Field>
                         <Field label="開演時刻"><NativeDateTimeInput type="time" value={c.startTime || ''} onChange={value => handleUpdateConcert(c.id, { startTime: value })} style={inputStyle} /></Field>
                       </div>

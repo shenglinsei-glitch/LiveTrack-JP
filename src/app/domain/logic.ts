@@ -1,3 +1,4 @@
+import { announcementEnd, compareAnnouncementDates, isExactDate, exactDateKey } from '@/domain/partialDate';
 
 import { Artist, Concert, Status, TICKET_TRACK_STATUSES, TOUR_ACTIVE_STATUSES, DueAction, CalendarEvent, CalendarEventType, Exhibition, LotteryHistoryItem, Movie, Anime, AnimeStatus, Gacha } from '@/domain/types';
 import { TEXT } from '@/components/common/constants';
@@ -9,54 +10,26 @@ import { getAnimeStatusColor } from '@/utils/animeStatusHelpers';
  * iOS Safari compatibility: replaces '-' with '/' for broad support
  */
 export const parseConcertDate = (dateStr: string | null | undefined, type: 'CONCERT' | 'NORMAL' | 'EXHIBITION'): Date | null => {
-  if (!dateStr || dateStr === TEXT.GLOBAL.TBD) return null;
-  
-  // Standardize format for iOS: "2023-10-27" -> "2023/10/27"
-  const standardizedStr = dateStr.replace(/-/g, '/');
-  
-  const d = new Date(standardizedStr);
-  if (isNaN(d.getTime())) {
-    try {
-      const parts = dateStr.split(' ');
-      const dateParts = parts[0].split('-').map(Number);
-      if (parts.length > 1) {
-        const timeParts = parts[1].split(':').map(Number);
-        return new Date(dateParts[0], dateParts[1] - 1, dateParts[2], timeParts[0], timeParts[1] || 0);
-      }
-      if (type === 'CONCERT') {
-        return new Date(dateParts[0], dateParts[1] - 1, dateParts[2], 21, 0, 0);
-      }
-      if (type === 'EXHIBITION') {
-        return new Date(dateParts[0], dateParts[1] - 1, dateParts[2], 10, 0, 0);
-      }
-      return new Date(dateParts[0], dateParts[1] - 1, dateParts[2], 12, 0, 0);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  if (!dateStr.includes(' ')) {
-    const y = d.getFullYear();
-    const m = d.getMonth();
-    const day = d.getDate();
-    if (type === 'CONCERT') {
-      return new Date(y, m, day, 21, 0, 0);
-    }
-    if (type === 'EXHIBITION') {
-      return new Date(y, m, day, 10, 0, 0);
-    }
-    return new Date(y, m, day, 12, 0, 0);
-  }
-
-  return d;
+  const key = exactDateKey(dateStr);
+  if (!key || !dateStr) return null;
+  const [year, month, day] = key.split('-').map(Number);
+  const match = dateStr.match(/[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const defaultHour = type === 'CONCERT' ? 21 : type === 'EXHIBITION' ? 10 : 12;
+  const hour = match ? Number(match[1]) : defaultHour;
+  const minute = match ? Number(match[2]) : 0;
+  if (hour > 23 || minute > 59) return null;
+  const result = new Date(0);
+  result.setFullYear(year, month - 1, day);
+  result.setHours(hour, minute, match?.[3] ? Number(match[3]) : 0, 0);
+  return result;
 };
 
 
 const combineDateAndTimeText = (dateValue: string | null | undefined, timeValue: string | null | undefined): string | null => {
-  if (!dateValue || dateValue === TEXT.GLOBAL.TBD) return null;
+  if (!dateValue || !isExactDate(dateValue)) return null;
   const normalized = String(dateValue).trim().replace('T', ' ');
   if (/\d{1,2}:\d{2}/.test(normalized)) return normalized;
-  const datePart = normalized.split(' ')[0];
+  const datePart = exactDateKey(normalized);
   const time = (timeValue || '').trim();
   return time ? `${datePart} ${time}` : datePart;
 };
@@ -93,6 +66,7 @@ export const getEffectiveExhibitionStatus = (exhibition: Exhibition, now: Date =
 
   if (start && now < start) return 'NONE' as const;
   if (end && now > end) return 'ENDED' as const;
+  if (!start) return rawStatus;
 
   return 'PLANNED' as const;
 };
@@ -115,13 +89,7 @@ export const EVENT_PRIORITY: Record<CalendarEventType, number> = {
   ['ガチャ']: 8,
 };
 
-const normalizeCalendarDateKey = (raw: string | null | undefined): string | null => {
-  if (!raw || raw === TEXT.GLOBAL.TBD) return null;
-  const match = raw.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-  if (!match) return null;
-  const [, y, m, d] = match;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-};
+const normalizeCalendarDateKey = (raw: string | null | undefined): string | null => exactDateKey(raw) || null;
 
 const extractDateAndTime = (str: string | null | undefined): { date: string; time?: string } | null => {
   if (!str || str === TEXT.GLOBAL.TBD) return null;
@@ -176,12 +144,12 @@ export const getAnimeDotColor = (status: string): string => getAnimeStatusColor(
 export const getAnimeNextBroadcastDate = (anime: Anime, now: Date = new Date()): string => {
   const seasons = anime.seasons || [];
   const activeSeason = seasons.find((season: any) => season.status === '視聴中') || seasons.find((season) => season.broadcastWeekday || season.startDate || season.endDate) || seasons[0];
-  const weekday = getBroadcastWeekdayFromStart(activeSeason?.startDate || anime.startDate) || activeSeason?.broadcastWeekday || anime.broadcastWeekday || '';
+  const weekday = getBroadcastWeekdayFromStart(activeSeason?.startDate ?? anime.startDate) || activeSeason?.broadcastWeekday || anime.broadcastWeekday || '';
   const time = activeSeason?.broadcastTime || anime.broadcastTime || '';
-  const startDate = activeSeason?.startDate || anime.startDate || '';
-  const endDate = activeSeason?.endDate || anime.endDate || '';
+  const startDate = activeSeason?.startDate ?? anime.startDate ?? '';
+  const endDate = activeSeason?.endDate ?? anime.endDate ?? '';
 
-  if (weekday && weekdayToNumber[weekday] !== undefined) {
+  if (isExactDate(startDate) && weekday && weekdayToNumber[weekday] !== undefined) {
     const target = weekdayToNumber[weekday];
     const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = (target - base.getDay() + 7) % 7;
@@ -332,9 +300,9 @@ export const buildCalendarEvents = (artists: Artist[], settings: { showAttended:
     const seasons = anime.seasons && anime.seasons.length > 0 ? anime.seasons : [{ id: 'default', seasonNumber: '', seasonTitle: '', startDate: anime.startDate, endDate: anime.endDate, broadcastWeekday: anime.broadcastWeekday, broadcastTime: anime.broadcastTime, status: anime.status, useAnimeTitle: true } as any];
 
     seasons.forEach((season) => {
-      const start = normalizeCalendarDateKey(season.startDate || anime.startDate);
-      const end = normalizeCalendarDateKey(season.endDate || anime.endDate);
-      const weekday = getBroadcastWeekdayFromStart(season.startDate || anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
+      const start = normalizeCalendarDateKey(season.startDate ?? anime.startDate);
+      const end = normalizeCalendarDateKey(season.endDate ?? anime.endDate);
+      const weekday = getBroadcastWeekdayFromStart(season.startDate ?? anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
       const time = season.broadcastTime || anime.broadcastTime || '';
       const rawStatus = season.status || deriveAnimeStatus(anime);
       const startReached = !!start && (() => {
@@ -367,7 +335,7 @@ export const buildCalendarEvents = (artists: Artist[], settings: { showAttended:
 
       // アニメは日历上也和其他类目一样用圆点表示。
       // 显示对象：放送開始日、放送終了日、每周更新日。
-      pushAnimeEvent(start, '（放送開始）');
+      if (start) pushAnimeEvent(start, '（放送開始）');
       if (end && end !== start) pushAnimeEvent(end, '（放送終了）');
 
       if (weekday && weekdayToNumber[weekday] !== undefined && start) {
@@ -633,14 +601,21 @@ const pickArtistSubStatus = (concerts: Concert[]): Status | null => {
   return candidates[0] ?? null;
 };
 
-export const calcArtistStatus = (artist: Artist): {
+// A historical skipped/undecided performance must not keep a tour active forever.
+export const isConcertTourActive = (concert: Concert, now: Date = new Date()): boolean => {
+  if (!TOUR_ACTIVE_STATUSES.includes(concert.status)) return false;
+  const end = announcementEnd(concert.concertAt || concert.date);
+  return !end || now <= end;
+};
+
+export const calcArtistStatus = (artist: Artist, now: Date = new Date()): {
   main: typeof TEXT.ARTIST_STATUS.MAIN_TOURING | null;
   sub: Status | null;
 } => {
-  const allConcerts = (artist.tours || []).flatMap(t => t.concerts || []);
-  const hasActiveTour = allConcerts.some(c => TOUR_ACTIVE_STATUSES.includes(c.status));
-  const main = hasActiveTour ? TEXT.ARTIST_STATUS.MAIN_TOURING : null;
-  const sub = main === TEXT.ARTIST_STATUS.MAIN_TOURING ? pickArtistSubStatus(allConcerts) : null;
+  const activeTours = (artist.tours || []).filter(t => (t.concerts || []).some(c => isConcertTourActive(c, now)));
+  const candidates = activeTours.flatMap(t => (t.concerts || []).filter(c => isConcertTourActive(c, now) || c.status === '参戦済み'));
+  const main = activeTours.length ? TEXT.ARTIST_STATUS.MAIN_TOURING : null;
+  const sub = main ? pickArtistSubStatus(candidates) : null;
 
   return { main, sub };
 };
@@ -695,10 +670,7 @@ export const sortPerformancesForDisplay = (concerts: Concert[]): Concert[] => {
     if (prioA !== prioB) return prioA - prioB;
     const dateA = a.concertAt || a.date;
     const dateB = b.concertAt || b.date;
-    if (dateA !== TEXT.GLOBAL.TBD && dateB === TEXT.GLOBAL.TBD) return -1;
-    if (dateA === TEXT.GLOBAL.TBD && dateB !== TEXT.GLOBAL.TBD) return 1;
-    if (dateA !== TEXT.GLOBAL.TBD && dateB !== TEXT.GLOBAL.TBD) return dateA.localeCompare(dateB);
-    return 0;
+    return compareAnnouncementDates(dateA, dateB);
   });
 };
 
@@ -718,10 +690,7 @@ export const sortPerformancesByLotteryDate = (concerts: Concert[]): Concert[] =>
     if (dateA && dateB) return dateA.localeCompare(dateB);
     const cA = a.concertAt || a.date;
     const cB = b.concertAt || b.date;
-    if (cA !== TEXT.GLOBAL.TBD && cB !== TEXT.GLOBAL.TBD) return cA.localeCompare(cB);
-    if (cA !== TEXT.GLOBAL.TBD) return -1;
-    if (cB !== TEXT.GLOBAL.TBD) return 1;
-    return 0;
+    return compareAnnouncementDates(cA, cB);
   });
 };
 
@@ -731,14 +700,14 @@ export const checkGlobalDateConflicts = (allArtists: Artist[], currentTourId: st
     if (tour.id === currentTourId) return;
     (tour.concerts || []).forEach(concert => {
       const d = concert.concertAt || concert.date;
-      if (d !== TEXT.GLOBAL.TBD && d) otherDates.add(d.split(/[ T]/)[0].replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1'));
+      if (isExactDate(d)) otherDates.add(d.split(/[ T]/)[0].replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1'));
     });
   }));
   const conflicts = new Set<string>();
   const currentDatesInForm = new Set<string>();
   (formConcerts || []).forEach(c => {
     const d = c.concertAt || c.date;
-    if (d === TEXT.GLOBAL.TBD || !d) return;
+    if (!isExactDate(d)) return;
     const dateOnly = d.split(/[ T]/)[0].replace(/\//g, '-').replace(/-(\d)(?=-|$)/g, '-0$1');
     if (otherDates.has(dateOnly) || currentDatesInForm.has(dateOnly)) conflicts.add(dateOnly);
     currentDatesInForm.add(dateOnly);

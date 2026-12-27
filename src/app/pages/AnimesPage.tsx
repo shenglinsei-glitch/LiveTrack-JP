@@ -1,3 +1,4 @@
+import { compareAnnouncementDates, datePrecision } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { Anime } from '@/domain/types';
@@ -35,29 +36,37 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
 
   const displayAnimes = useMemo(() => {
     const base = [...(animes || [])];
-    const getDate = (anime: Anime) => dayjs(anime.startDate || anime.createdAt || '2999-12-31').valueOf();
+    const getDate = (anime: Anime) => {
+      const season = anime.seasons?.find(s => s.status === deriveAnimeStatus(anime)) || anime.seasons?.find(s => s.startDate);
+      return season?.startDate ?? anime.startDate;
+    };
+    const statusesWithPartialDates = new Set(base.filter(item => datePrecision(getDate(item)) !== 'day').map(deriveAnimeStatus));
     const weekdayOrder: Record<string, number> = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6 };
     const getBroadcastSortValue = (anime: Anime) => {
       const weekday = anime.broadcastWeekday || anime.seasons?.find(season => season.broadcastWeekday)?.broadcastWeekday || '';
       const weekdayValue = weekdayOrder[weekday];
       if (weekdayValue !== undefined) return weekdayValue * 24 * 60 + Number((anime.broadcastTime || '00:00').slice(0, 2)) * 60 + Number((anime.broadcastTime || '00:00').slice(3, 5));
-      return getDate(anime);
+      return Number.MAX_SAFE_INTEGER;
     };
 
     return base.sort((a, b) => {
-      if (sortKey === 'date_desc') return getDate(b) - getDate(a);
-      if (sortKey === 'date_asc') return getDate(a) - getDate(b);
+      if (sortKey === 'date_desc') return compareAnnouncementDates(getDate(a), getDate(b), true);
+      if (sortKey === 'date_asc') return compareAnnouncementDates(getDate(a), getDate(b));
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '');
       if (sortKey === 'status') {
         const ia = ANIME_STATUS_PRIORITY.indexOf(deriveAnimeStatus(a));
         const ib = ANIME_STATUS_PRIORITY.indexOf(deriveAnimeStatus(b));
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || getBroadcastSortValue(a) - getBroadcastSortValue(b) || getDate(a) - getDate(b);
+        const statusDiff = (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        if (statusDiff) return statusDiff;
+        const dateA = getDate(a), dateB = getDate(b);
+        if (deriveAnimeStatus(a) === '放送前' || statusesWithPartialDates.has(deriveAnimeStatus(a))) return compareAnnouncementDates(dateA, dateB);
+        return getBroadcastSortValue(a) - getBroadcastSortValue(b) || compareAnnouncementDates(dateA, dateB);
       }
       if (sortKey === 'rating') {
         const ratingA = a.rating || 0;
         const ratingB = b.rating || 0;
         if (ratingA !== ratingB) return ratingB - ratingA;
-        return getDate(b) - getDate(a);
+        return compareAnnouncementDates(getDate(a), getDate(b), true);
       }
       return 0;
     });

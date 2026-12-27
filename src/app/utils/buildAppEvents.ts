@@ -1,3 +1,4 @@
+import { exactDateKey } from '@/domain/partialDate';
 import { Artist, Exhibition, Movie, Anime, Season, Status, MovieStatus, ExhibitionStatus, AnimeStatus } from '@/domain/types';
 import dayjs from 'dayjs';
 import { getEffectiveExhibitionStatus } from '@/domain/logic';
@@ -44,11 +45,7 @@ export interface AppEvent {
   color?: string;
 }
 
-const toDateKey = (value?: string) => {
-  if (!value) return '';
-  const d = dayjs(value);
-  return d.isValid() ? d.format('YYYY-MM-DD') : '';
-};
+const toDateKey = exactDateKey;
 
 const normalizeTime = (value?: string | null) => {
   if (!value) return '';
@@ -111,7 +108,7 @@ const getAnimeDisplayStatus = (anime: Anime, season?: Season): AnimeStatus => {
     const statuses = (anime.seasons || []).map((s) => s.status).filter(Boolean) as AnimeStatus[];
     return order.find((status) => statuses.includes(status)) || anime.status || '放送前';
   })();
-  const startDate = toDateKey(season?.startDate || anime.startDate);
+  const startDate = toDateKey(season?.startDate ?? anime.startDate);
   if (rawStatus === '放送前' && startDate && !dayjs(startDate).isAfter(dayjs().startOf('day'))) return '放送中';
   return rawStatus;
 };
@@ -542,8 +539,8 @@ export const buildAnimeEvents = (animes: Anime[], options: BuildEventsOptions = 
 
   animes.forEach(anime => {
     getAnimeSeasonsForSchedule(anime).forEach(season => {
-      const startDateKey = toDateKey(season.startDate || anime.startDate);
-      const endDateKey = toDateKey(season.endDate || anime.endDate);
+      const startDateKey = toDateKey(season.startDate ?? anime.startDate);
+      const endDateKey = toDateKey(season.endDate ?? anime.endDate);
       const status = getAnimeDisplayStatus(anime, season);
       const color = getAnimeDotColor(status);
       const title = getSeasonTitleText(anime, season);
@@ -603,7 +600,7 @@ export const buildAnimeEvents = (animes: Anime[], options: BuildEventsOptions = 
       }
 
       // Weekly broadcast dates
-      const weekday = getBroadcastWeekdayFromStart(season.startDate || anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
+      const weekday = getBroadcastWeekdayFromStart(season.startDate ?? anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
       const weekdayNum = WEEKDAY_TO_NUMBER[weekday];
       if (!startDateKey || weekdayNum === undefined) return;
 

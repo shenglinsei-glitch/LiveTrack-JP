@@ -1,3 +1,4 @@
+import { exactDateKey } from '@/domain/partialDate';
 import { Artist, Exhibition, Movie } from '@/domain/types';
 
 export type CalendarExportMode = 'all' | 'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha';
@@ -17,13 +18,7 @@ const DEFAULT_EXHIBITION_TIME = '14:00';
 
 const pad2 = (value: number | string) => String(value).padStart(2, '0');
 
-const normalizeDateKey = (raw: string | null | undefined): string | null => {
-  if (!raw) return null;
-  const match = String(raw).match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-  if (!match) return null;
-  const [, y, m, d] = match;
-  return `${y}-${pad2(m)}-${pad2(d)}`;
-};
+const normalizeDateKey = (raw: string | null | undefined): string | null => exactDateKey(raw) || null;
 
 const normalizeTime = (raw: string | null | undefined): string | null => {
   if (!raw) return null;
@@ -239,6 +234,8 @@ export const buildCalendarExportCandidates = (params: {
 
   if (mode === 'exhibition' || mode === 'all') {
     selectedExhibitions.forEach((exhibition) => {
+      const start = exactDateKey(exhibition.startDate), end = exactDateKey(exhibition.endDate);
+      if (!start || !end || dateKey < start || dateKey > end) return;
       const item = makeItem({
         id: `exhibition-visit-${exhibition.id}-${dateKey}`,
         title: `展覧鑑賞：${exhibition.title}`,

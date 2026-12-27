@@ -1,5 +1,5 @@
+import { compareAnnouncementDates } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
-import dayjs from 'dayjs';
 import { Movie, MovieStatus } from '@/domain/types';
 import { PageShell } from '@/components/common/PageShell';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -21,7 +21,6 @@ type MovieSortKey = 'status_time' | 'date_asc' | 'date_desc' | 'title';
 
 const MOVIE_STATUSES: MovieStatus[] = ['未上映', '発売前', '抽選中', '上映中', '鑑賞予定', '鑑賞済み', '見送り', '上映終了'];
 
-const fmtDate = (date?: string) => (date ? dayjs(date).format('YYYY/MM/DD') : '未設定');
 
 export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false }) => {
   const [sortKey, setSortKey] = useState<MovieSortKey>('status_time');
@@ -38,7 +37,7 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
   const displayMovies = useMemo(() => {
     const allowed = new Set<MovieStatus>(selectedStatuses && selectedStatuses.length ? selectedStatuses : MOVIE_STATUSES);
     const base = (movies || []).filter((movie) => allowed.has(movie.status));
-    const getDate = (movie: Movie) => dayjs(movie.watchDate || movie.lotteryResultAt || movie.releaseDate || '2999-12-31').valueOf();
+    const getDate = (movie: Movie) => movie.releaseDate;
     const movieStatusOrder: Record<MovieStatus, number> = {
       発売前: 0,
       抽選中: 1,
@@ -56,18 +55,18 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
         movie.status === '鑑賞予定' ? movie.watchDate || movie.releaseDate :
         movie.status === '鑑賞済み' ? movie.watchDate || movie.releaseDate :
         movie.status === '見送り' || movie.status === '上映終了' ? movie.updatedAt || movie.releaseDate :
-        movie.releaseDate || movie.updatedAt;
-      return dayjs(source || '2999-12-31').valueOf();
+        movie.releaseDate;
+      return source;
     };
     return [...base].sort((a, b) => {
       if (sortKey === 'status_time') {
         const statusDiff = movieStatusOrder[a.status] - movieStatusOrder[b.status];
         if (statusDiff !== 0) return statusDiff;
-        return getStatusTime(a) - getStatusTime(b);
+        return compareAnnouncementDates(getStatusTime(a), getStatusTime(b));
       }
-      if (sortKey === 'date_desc') return getDate(b) - getDate(a);
+      if (sortKey === 'date_desc') return compareAnnouncementDates(getDate(a), getDate(b), true);
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '');
-      return getDate(a) - getDate(b);
+      return compareAnnouncementDates(getDate(a), getDate(b));
     });
   }, [movies, sortKey, selectedStatuses]);
 

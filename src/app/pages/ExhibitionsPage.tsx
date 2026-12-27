@@ -1,3 +1,4 @@
+import { compareAnnouncementDates } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
 import { PageShell } from '@/components/common/PageShell';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -78,8 +79,8 @@ export const ExhibitionsPage: React.FC<ExhibitionsPageProps> = ({
   const displayExhibitions = useMemo(() => {
     const allowed = new Set<ExhibitionStatus>(selectedStatuses && selectedStatuses.length ? selectedStatuses : ['NONE', 'PLANNED', 'RESERVED', 'VISITED', 'SKIPPED', 'ENDED']);
     const list = (exhibitions || []).filter((ex) => allowed.has(getEffectiveExhibitionStatus(ex)));
-    const getStart = (ex: Exhibition) => dayjs(ex.startDate).valueOf() || 0;
-    const getEnd = (ex: Exhibition) => dayjs(ex.endDate || ex.startDate).valueOf() || getStart(ex);
+    const getStart = (ex: Exhibition) => ex.startDate;
+    const getEnd = (ex: Exhibition) => ex.endDate || getStart(ex);
     const exhibitionStatusOrder: Record<ExhibitionStatus, number> = {
       PLANNED: 0,   // 開催中
       RESERVED: 1,  // 予約済（開催中寄り）
@@ -90,7 +91,7 @@ export const ExhibitionsPage: React.FC<ExhibitionsPageProps> = ({
     };
     const getStatusTime = (ex: Exhibition) => {
       const status = getEffectiveExhibitionStatus(ex);
-      if (status === 'VISITED' && ex.visitedAt) return dayjs(ex.visitedAt).valueOf() || getEnd(ex);
+      if (status === 'VISITED' && ex.visitedAt) return ex.visitedAt || getEnd(ex);
       if (status === 'ENDED' || status === 'SKIPPED') return getEnd(ex);
       return getStart(ex);
     };
@@ -98,10 +99,10 @@ export const ExhibitionsPage: React.FC<ExhibitionsPageProps> = ({
       if (sortKey === 'status_time') {
         const statusDiff = exhibitionStatusOrder[getEffectiveExhibitionStatus(a)] - exhibitionStatusOrder[getEffectiveExhibitionStatus(b)];
         if (statusDiff !== 0) return statusDiff;
-        return getStatusTime(a) - getStatusTime(b);
+        return compareAnnouncementDates(getStatusTime(a), getStatusTime(b));
       }
-      if (sortKey === 'date_asc') return getStart(a) - getStart(b);
-      if (sortKey === 'date_desc') return getStart(b) - getStart(a);
+      if (sortKey === 'date_asc') return compareAnnouncementDates(getStart(a), getStart(b));
+      if (sortKey === 'date_desc') return compareAnnouncementDates(getStart(a), getStart(b), true);
       if (sortKey === 'name_desc') return (b.title || '').localeCompare(a.title || '');
       return (a.title || '').localeCompare(b.title || '');
     });

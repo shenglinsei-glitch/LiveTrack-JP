@@ -1,3 +1,4 @@
+import { compareAnnouncementDates, formatAnnouncementDate } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
 import { theme } from '@/components/common/theme';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -208,26 +209,23 @@ export const StatusPage: React.FC<Props> = ({
   const sortItems = (items: StatusItem[], section?: SectionKey) => {
     const list = [...(items || [])];
     return list.sort((a, b) => {
-      const da = parseConcertDate(a.date, a.type === 'concert' ? 'CONCERT' : 'EXHIBITION');
-      const db = parseConcertDate(b.date, b.type === 'concert' ? 'CONCERT' : 'EXHIBITION');
-      const ta = da ? da.getTime() : Number.MAX_SAFE_INTEGER;
-      const tb = db ? db.getTime() : Number.MAX_SAFE_INTEGER;
+      const dateDiff = compareAnnouncementDates(a.date, b.date);
       if (section === 'pending' && sortKey === 'date_asc') {
         const ra = getPendingRank(a);
         const rb = getPendingRank(b);
         if (ra !== rb) return ra - rb;
       }
-      if (sortKey === 'date_desc') return tb - ta;
+      if (sortKey === 'date_desc') return compareAnnouncementDates(a.date, b.date, true);
       if (sortKey === 'type') {
         if (a.type !== b.type) return a.type === 'concert' ? -1 : 1;
-        return ta - tb;
+        return dateDiff;
       }
       if (sortKey === 'status') {
         const sa = `${a.type}-${a.status}`;
         const sb = `${b.type}-${b.status}`;
-        return sa.localeCompare(sb) || ta - tb;
+        return sa.localeCompare(sb) || dateDiff;
       }
-      return ta - tb;
+      return dateDiff;
     });
   };
 
@@ -529,7 +527,7 @@ export const StatusPage: React.FC<Props> = ({
                 <div style={{ fontSize: 15, fontWeight: 900, color: theme.colors.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.title}</div>
                 <div style={{ marginTop: 5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span style={{ background: `${color}22`, color, borderRadius: 999, padding: '3px 8px', fontSize: 11, fontWeight: 900 }}>{item.displayStatus}</span>
-                  {raw.nextBroadcastAt && <span style={{ color: theme.colors.textSecondary, fontSize: 11, fontWeight: 800 }}>次回: {raw.nextBroadcastAt.replace(/-/g, '/')}</span>}
+                  {item.raw.statusSection === 'upcoming' ? <span style={{ color: theme.colors.textSecondary, fontSize: 11, fontWeight: 800 }}>放送日: {formatAnnouncementDate(item.date, '未定')}</span> : raw.nextBroadcastAt && <span style={{ color: theme.colors.textSecondary, fontSize: 11, fontWeight: 800 }}>次回: {raw.nextBroadcastAt.replace(/-/g, '/')}</span>}
                   {total > 0 && <span style={{ color: theme.colors.textWeak, fontSize: 11, fontWeight: 800 }}>{watched}/{total}話</span>}
                 </div>
               </div>

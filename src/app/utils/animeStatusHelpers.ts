@@ -1,3 +1,4 @@
+import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import dayjs from 'dayjs';
 import { Anime, Season, AnimeStatus, AnimeBroadcastWeekday } from '@/domain/types';
 import { theme } from '@/components/common/theme';
@@ -22,6 +23,7 @@ const week = ['日', '月', '火', '水', '木', '金', '土'];
 
 export const formatDateWithWeek = (date?: string) => {
   if (!date) return '';
+  if (!isExactDate(date)) return formatPartialDate(date);
   const d = dayjs(date);
   if (!d.isValid()) return '';
   return `${d.format('YYYY/MM/DD')}（${week[d.day()]}）`;
@@ -36,7 +38,7 @@ export const openExternalUrl = (url?: string) => {
 export const ANIME_STATUS_PRIORITY: AnimeStatus[] = ['視聴中', '視聴予定', '放送中', '保留', '放送前', '視聴済み', '視聴中止', '見送り'];
 
 const isAnimeDateReached = (date?: string) => {
-  if (!date) return false;
+  if (!isExactDate(date)) return false;
   const d = dayjs(date);
   return d.isValid() && !d.startOf('day').isAfter(dayjs().startOf('day'));
 };
@@ -49,7 +51,7 @@ export const deriveAnimeStatus = (anime: Pick<Anime, 'status' | 'seasons'> & { s
     : anime.status || '放送前';
 
   if (rawStatus === '放送前') {
-    const hasStartedSeason = seasons.some((season) => (season.status || anime.status || '放送前') === '放送前' && isAnimeDateReached(season.startDate || anime.startDate));
+    const hasStartedSeason = seasons.some((season) => (season.status || anime.status || '放送前') === '放送前' && isAnimeDateReached(season.startDate ?? anime.startDate));
     if (hasStartedSeason || (!seasons.length && isAnimeDateReached(anime.startDate))) return '放送中';
   }
 
@@ -57,7 +59,7 @@ export const deriveAnimeStatus = (anime: Pick<Anime, 'status' | 'seasons'> & { s
 };
 
 export const getNextDayWeekday = (date?: string): AnimeBroadcastWeekday => {
-  if (!date) return '';
+  if (!isExactDate(date)) return '';
   const d = dayjs(date);
   if (!d.isValid()) return '';
   return week[(d.add(1, 'day').day())] as AnimeBroadcastWeekday;

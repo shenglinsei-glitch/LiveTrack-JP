@@ -1,3 +1,4 @@
+import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import { EditableSongsSection } from '@/components/music/EditableSongsSection';
 import React, { useMemo } from 'react';
 import { theme } from '@/components/common/theme';
@@ -26,6 +27,7 @@ interface Props {
 
 const formatDateWithWeekday = (dateStr?: string) => {
   if (!dateStr) return '';
+  if (!isExactDate(dateStr)) return formatPartialDate(dateStr) || '未定';
   const d = dayjs(dateStr);
   if (!d.isValid()) return dateStr;
   const weekdays = ['日', '月', '火', '水', '木', '金', '土'];

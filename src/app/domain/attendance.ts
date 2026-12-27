@@ -1,3 +1,4 @@
+import { datePrecision } from './partialDate';
 import type { Artist, Concert, Tour } from './types';
 
 export interface AttendanceFilters { year: string; artistId: string; venue: string }
@@ -33,7 +34,7 @@ export function attendedRecords(artists: Artist[]): AttendanceRecord[] {
     if (concert.status !== '参戦済み') continue;
     const key = JSON.stringify([artist.id, tour.id, concert.id]);
     const date = attendanceDate(concert);
-    if (!records.has(key)) records.set(key, { key, artist, tour, concert, date, year: date.slice(0, 4) || UNKNOWN_YEAR, venue: venueKey(concert.venue) });
+    if (!records.has(key)) records.set(key, { key, artist, tour, concert, date, year: date.slice(0, 4) || (datePrecision(concert.concertAt || concert.date) !== 'unknown' ? (concert.concertAt || concert.date).slice(0, 4) : UNKNOWN_YEAR), venue: venueKey(concert.venue) });
   }
   return [...records.values()].sort((a, b) => b.date.localeCompare(a.date) || (b.concert.startTime || '').localeCompare(a.concert.startTime || '') || a.key.localeCompare(b.key));
 }

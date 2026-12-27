@@ -1,3 +1,4 @@
+import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import { ArtistAttendanceSection } from '@/components/detail/ArtistAttendanceSection';
 import { EditableSongsSection } from '@/components/music/EditableSongsSection';
 import { RelatedWorksSection } from '@/components/music/RelatedWorksSection';
@@ -28,7 +29,7 @@ interface Props {
 
 const formatConcertDateTime = (concert: Concert) => {
   const raw = concert.concertAt || concert.date;
-  if (!raw || raw === TEXT.GLOBAL.TBD) return concert.date || TEXT.GLOBAL.TBD;
+  if (!isExactDate(raw)) return formatPartialDate(raw) || '未定';
 
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return concert.date || raw;

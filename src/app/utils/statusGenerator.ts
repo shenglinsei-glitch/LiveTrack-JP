@@ -1,3 +1,4 @@
+import { exactDateKey, isExactDate } from '@/domain/partialDate';
 import { Artist, StatusItem, Exhibition, Movie, Anime, AnimeStatus, Season } from '@/domain/types';
 import { parseConcertDate, getEffectiveExhibitionStatus } from '@/domain/logic';
 import dayjs from 'dayjs';
@@ -8,15 +9,7 @@ const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
 type AnimeStatusSection = 'pending' | 'decided' | 'upcoming' | 'history';
 
-const toDateKey = (value?: string) => {
-  if (!value) return '';
-  const str = String(value).trim();
-  const match = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  if (match) return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
-  const d = new Date(str);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const toDateKey = exactDateKey;
 
 const getStartDatePlusOneWeekday = (startDate?: string): string => {
   const key = toDateKey(startDate);
@@ -42,12 +35,12 @@ const deriveAnimeOverallStatus = (anime: Anime): AnimeStatus => {
 };
 
 const getSeasonNextBroadcastDate = (anime: Anime, season?: Season, now: Date = new Date()): string => {
-  const startDate = season?.startDate || anime.startDate || '';
-  const endDate = season?.endDate || anime.endDate || '';
+  const startDate = season?.startDate ?? anime.startDate ?? '';
+  const endDate = season?.endDate ?? anime.endDate ?? '';
   const weekday = getStartDatePlusOneWeekday(startDate) || season?.broadcastWeekday || anime.broadcastWeekday || '';
   const time = season?.broadcastTime || anime.broadcastTime || '';
 
-  if (weekday && WEEKDAY_TO_NUMBER[weekday] !== undefined) {
+  if (isExactDate(startDate) && weekday && WEEKDAY_TO_NUMBER[weekday] !== undefined) {
     const target = WEEKDAY_TO_NUMBER[weekday];
     const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = (target - base.getDay() + 7) % 7;
@@ -63,7 +56,7 @@ const getSeasonNextBroadcastDate = (anime: Anime, season?: Season, now: Date = n
     return `${y}-${m}-${d}${time ? ` ${time}` : ''}`;
   }
 
-  return toDateKey(startDate || endDate || anime.updatedAt || anime.createdAt);
+  return toDateKey(startDate || endDate);
 };
 
 const isDateReached = (value?: string, now: Date = new Date()) => {
@@ -78,7 +71,7 @@ const isDateReached = (value?: string, now: Date = new Date()) => {
 
 const classifyAnimeSeason = (anime: Anime, season?: Season, now: Date = new Date()): AnimeStatusSection => {
   const status = season?.status || anime.status || '放送前';
-  const startDate = season?.startDate || anime.startDate;
+  const startDate = season?.startDate ?? anime.startDate;
   const watchDecision = (season as any)?.watchDecision || (anime as any)?.watchDecision;
   if (status === '視聴済み' || status === '視聴中止' || status === '見送り') return 'history';
   if (status === '放送前' && !isDateReached(startDate, now)) return 'upcoming';
@@ -205,7 +198,7 @@ export function generateStatusItems(artists: Artist[], exhibitions: Exhibition[]
       const watchedEpisodes = (season.episodes || []).filter((episode) => !!episode.watchedDate).length;
       const statusSection = classifyAnimeSeason(anime, season, now);
       const displayStatus: AnimeStatus = status === '放送前' && statusSection === 'pending' ? '放送中' : status;
-      const startDate = season.startDate || anime.startDate || '';
+      const startDate = season.startDate ?? anime.startDate ?? '';
       const broadcastWeekday = getStartDatePlusOneWeekday(startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
 
       items.push({

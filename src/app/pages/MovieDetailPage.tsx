@@ -1,3 +1,5 @@
+import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
+import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import { MusicInfoEditor } from '@/components/music/MusicInfoEditor';
 import { MusicInfoList } from '@/components/music/MusicInfoList';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -43,7 +45,8 @@ const ANIME_RELATION_TYPES: MovieAnimeRelationType[] = ['劇場版', '総集編'
 
 const week = ['日', '月', '火', '水', '木', '金', '土'];
 const formatDateWithWeek = (date?: string) => {
-  if (!date) return ''; 
+  if (!date) return '';
+  if (!isExactDate(date)) return formatPartialDate(date);
   const d = dayjs(date);
   if (!d.isValid()) return ''; 
   return `${d.format('YYYY/MM/DD')}（${week[d.day()]}）`;
@@ -69,7 +72,7 @@ const getEffectiveMovieStatus = (movie: Movie): MovieStatus => {
   const watchAt = movie.watchDate
     ? dayjs(`${movie.watchDate}${movie.startTime ? ` ${movie.startTime}` : ''}`.trim())
     : null;
-  const releaseAt = movie.releaseDate ? dayjs(movie.releaseDate) : null;
+  const releaseAt = isExactDate(movie.releaseDate) ? dayjs(movie.releaseDate) : null;
 
   if (watchAt?.isValid() && (watchAt.isBefore(now) || watchAt.isSame(now))) return '鑑賞済み';
   if (movie.status === '鑑賞済み' || movie.status === '見送り' || movie.status === '上映終了') return movie.status;
@@ -429,7 +432,7 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
               )}
 
               <Section title="日時情報">
-                <Field label="公開日">{isEditMode ? <MovieDatePicker value={formData.releaseDate} onChange={(v) => updateField('releaseDate', v)} /> : <StaticText>{formatDateWithWeek(formData.releaseDate)}</StaticText>}</Field>
+                <Field label="公開日">{isEditMode ? <AnnouncementDatePicker value={formData.releaseDate} onChange={(v) => updateField('releaseDate', v)} style={nativeDateInputStyle} placeholder="公開日" /> : <StaticText>{formatDateWithWeek(formData.releaseDate)}</StaticText>}</Field>
                 <Field label="鑑賞日">{isEditMode ? <MovieDatePicker value={formData.watchDate} onChange={(v) => updateField('watchDate', v)} /> : <StaticText>{formatDateWithWeek(formData.watchDate)}</StaticText>}</Field>
                 <Field label="開演"><MovieTimePicker value={formData.startTime} onChange={(v) => updateField('startTime', v)} readOnly={!isEditMode} /></Field>
                 <Field label="終演"><MovieTimePicker value={formData.endTime} onChange={(v) => updateField('endTime', v)} readOnly={!isEditMode} /></Field>

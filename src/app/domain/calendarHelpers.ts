@@ -1,3 +1,4 @@
+import { isExactDate, exactDateKey } from '@/domain/partialDate';
 import dayjs from 'dayjs';
 import { CalendarEvent, CalendarEventType, Exhibition, ExhibitionStatus } from '@/domain/types';
 import { EVENT_PRIORITY, getEffectiveExhibitionStatus } from '@/domain/logic';
@@ -121,13 +122,7 @@ export const buildMusicEventMap = (events: CalendarEvent[]): Map<string, Calenda
   return map;
 };
 
-const normalizeCalendarDateKey = (raw: string | null | undefined): string | null => {
-  if (!raw) return null;
-  const match = String(raw).match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-  if (!match) return null;
-  const [, y, m, d] = match;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-};
+const normalizeCalendarDateKey = (raw: string | null | undefined): string | null => exactDateKey(raw) || null;
 
 const extractCalendarTimeLabel = (raw: string | null | undefined): string | undefined => {
   if (!raw) return undefined;
@@ -197,6 +192,7 @@ export const getExhibitionsForDay = (dateKey: string, exhibitions: Exhibition[])
   const day = dayjs(dateKey).startOf('day');
   return exhibitions
     .filter((ex) => {
+      if (!isExactDate(ex.startDate) || !isExactDate(ex.endDate)) return false;
       const start = dayjs(ex.startDate).startOf('day');
       const end = dayjs(ex.endDate).endOf('day');
       return (day.isAfter(start) || day.isSame(start)) && (day.isBefore(end) || day.isSame(end));

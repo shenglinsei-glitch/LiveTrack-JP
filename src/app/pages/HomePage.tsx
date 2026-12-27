@@ -1,3 +1,4 @@
+import { exactDateKey, isExactDate } from '@/domain/partialDate';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { PageShell } from '@/components/common/PageShell';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -102,11 +103,7 @@ const ACTIVE_MOVIE_STATUSES = ['未上映', '発売前', '抽選中', '上映中
 const ACTIVE_EXHIBITION_STATUSES = ['NONE', 'PLANNED', 'RESERVED'];
 const ACTIVE_GACHA_STATUSES: GachaStatus[] = ['発売前', '抽選予定', '抽選済み', '一部売却済み'];
 const WEEKDAY_TO_NUMBER: Record<string, number> = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6 };
-const toDateKey = (value?: string) => {
-  if (!value) return '';
-  const d = dayjs(value);
-  return d.isValid() ? d.format('YYYY-MM-DD') : '';
-};
+const toDateKey = exactDateKey;
 const isSameDateKey = (value: string | undefined, dateKey: string) => toDateKey(value) === dateKey;
 const isTodayOrFutureDate = (value?: string) => {
   const key = toDateKey(value);
@@ -131,7 +128,7 @@ const getAnimeDisplayStatus = (anime: Anime, season?: Season): AnimeStatus => {
     const statuses = (anime.seasons || []).map((s) => s.status).filter(Boolean) as AnimeStatus[];
     return order.find((status) => statuses.includes(status)) || anime.status || '放送前';
   })();
-  const startDate = toDateKey(season?.startDate || anime.startDate);
+  const startDate = toDateKey(season?.startDate ?? anime.startDate);
   if (rawStatus === '放送前' && startDate && !dayjs(startDate).isAfter(dayjs().startOf('day'))) return '放送中';
   return rawStatus;
 };
@@ -176,8 +173,8 @@ const buildAnimeScheduleEvents = (animes: Anime[], onlyTodayKey?: string): Today
       const status = getAnimeDisplayStatus(anime, season);
       if (!ACTIVE_ANIME_STATUSES.includes(status)) return;
       const title = getSeasonTitleText(anime, season);
-      const start = toDateKey(season.startDate || anime.startDate);
-      const end = toDateKey(season.endDate || anime.endDate);
+      const start = toDateKey(season.startDate ?? anime.startDate);
+      const end = toDateKey(season.endDate ?? anime.endDate);
       const time = season.broadcastTime || anime.broadcastTime || '';
       const imageUrl = season.posterUrl || anime.posterUrl;
       const push = (date: string, label: string, idPrefix: string) => {
@@ -198,7 +195,7 @@ const buildAnimeScheduleEvents = (animes: Anime[], onlyTodayKey?: string): Today
       push(start, '放送開始', 'anime-start');
       if (end && end !== start) push(end, '放送終了', 'anime-end');
 
-      const weekday = getBroadcastWeekdayFromStart(season.startDate || anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
+      const weekday = getBroadcastWeekdayFromStart(season.startDate ?? anime.startDate) || season.broadcastWeekday || anime.broadcastWeekday || '';
       const weekdayNum = WEEKDAY_TO_NUMBER[weekday];
       if (!start || weekdayNum === undefined) return;
       const startDay = dayjs(start);
@@ -432,7 +429,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       artist.tours?.forEach(tour => {
         tour.concerts?.forEach(concert => {
           // 开演日
-          if (concert.concertAt && dayjs(concert.concertAt).format('YYYY-MM-DD') === today) {
+          if (isSameDateKey(concert.concertAt || concert.date, today)) {
             events.push({
               type: 'concert',
               id: `concert-${artist.id}-${tour.id}-${concert.id}`,
@@ -441,7 +438,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               concertId: concert.id,
               title: artist.name,
               subtitle: concert.venue,
-              date: concert.concertAt,
+              date: concert.concertAt || concert.date,
               eventLabel: '開演日',
             });
           }
@@ -711,7 +708,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       artist.tours?.forEach(tour => {
         tour.concerts?.forEach(concert => {
           const concertDate = dayjs(concert.concertAt || concert.date);
-          if (concertDate.isAfter(now) && ['発売前', '検討中', '抽選中', '参戦予定'].includes(concert.status)) {
+          if (isExactDate(concert.concertAt || concert.date) && concertDate.isAfter(now) && ['発売前', '検討中', '抽選中', '参戦予定'].includes(concert.status)) {
             futureConcerts.push({ artist, tour, concert });
           }
         });
@@ -731,8 +728,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const latestExhibition = useMemo(() => {
     const today = dayjs().startOf('day');
     const scored = exhibitions.map(ex => {
-      const start = dayjs(ex.startDate || '2999-12-31');
-      const end = dayjs(ex.endDate || ex.startDate || '2999-12-31');
+      const start = dayjs(exactDateKey(ex.startDate) || '');
+      const end = dayjs(exactDateKey(ex.endDate || ex.startDate) || '');
       const isOngoing = start.isValid() && end.isValid() && (start.isBefore(today) || start.isSame(today, 'day')) && (end.isAfter(today) || end.isSame(today, 'day'));
       const baseDate = isOngoing ? today : (start.isValid() && (start.isAfter(today) || start.isSame(today, 'day')) ? start : end);
       const group = isOngoing ? 0 : (baseDate.isValid() && baseDate.isAfter(today) ? 1 : 2);
@@ -744,7 +741,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const latestMovie = useMemo(() => {
     const today = dayjs().startOf('day');
     const scored = movies.map(movie => {
-      const date = dayjs(movie.watchDate || movie.releaseDate || movie.updatedAt || movie.createdAt || '2999-12-31');
+      const date = dayjs(exactDateKey(movie.watchDate || movie.releaseDate) || '');
       const active = ACTIVE_MOVIE_STATUSES.includes(movie.status);
       const future = date.isValid() && (date.isAfter(today) || date.isSame(today, 'day'));
       return { item: movie, group: active && future ? 0 : active ? 1 : 2, time: date.isValid() ? date.valueOf() : 0 };

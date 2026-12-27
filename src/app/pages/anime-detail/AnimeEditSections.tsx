@@ -47,11 +47,11 @@ export const AnimeScheduleFields: React.FC<{
     <div style={{ ...responsiveTwoColumnStyle, marginBottom: 0 }}>
       <div style={{ minWidth: 0 }}>
         <Label>放送開始日</Label>
-        <DateField value={value.startDate || ''} onChange={v => onChange({ startDate: v, broadcastWeekday: getNextDayWeekday(v) })} />
+        <DateField allowPartial placeholder="放送開始日" value={value.startDate || ''} onChange={v => onChange({ startDate: v, broadcastWeekday: getNextDayWeekday(v) })} />
       </div>
       <div style={{ minWidth: 0 }}>
         <Label>放送終了日</Label>
-        <DateField value={value.endDate || ''} onChange={v => onChange({ endDate: v })} />
+        <DateField allowPartial placeholder="放送終了日" value={value.endDate || ''} onChange={v => onChange({ endDate: v })} />
       </div>
     </div>
     <div>

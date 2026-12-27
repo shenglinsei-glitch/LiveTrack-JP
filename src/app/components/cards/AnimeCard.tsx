@@ -1,3 +1,4 @@
+import { formatAnnouncementDate, isExactDate } from '@/domain/partialDate';
 import React from 'react';
 import dayjs from 'dayjs';
 import { Anime, Season } from '@/domain/types';
@@ -10,7 +11,7 @@ interface AnimeCardProps {
   onClick: () => void;
 }
 
-const fmtDate = (date?: string) => (date ? dayjs(date).format('YYYY/MM/DD') : '未設定');
+const fmtDate = (date?: string) => formatAnnouncementDate(date);
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 const getCurrentWatchingSeason = (anime: Anime): Season | undefined =>
@@ -40,7 +41,7 @@ const getSeasonDisplayTitle = (anime: Anime, season?: Season) => {
 };
 
 const getNextDayWeekday = (date?: string) => {
-  if (!date) return '';
+  if (!isExactDate(date)) return '';
   const d = dayjs(date);
   if (!d.isValid()) return '';
   return WEEK[d.add(1, 'day').day()];
@@ -48,7 +49,7 @@ const getNextDayWeekday = (date?: string) => {
 
 const getBroadcastText = (anime: Anime) => {
   const watching = getCurrentWatchingSeason(anime);
-  const startDate = watching?.startDate || anime.startDate;
+  const startDate = watching?.startDate ?? anime.startDate;
   const weekday = getNextDayWeekday(startDate) || watching?.broadcastWeekday || anime.broadcastWeekday;
   if (!weekday) return '';
   return `毎週${weekday}曜更新`;
@@ -61,13 +62,11 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({ anime, onClick }) => {
   const displayStatus = deriveAnimeStatus(anime);
   const statusColor = getAnimeStatusColor(displayStatus);
 
-  const infoText =
-    broadcastText ||
-    (anime.startDate && anime.endDate
-      ? `${fmtDate(anime.startDate)} ～ ${fmtDate(anime.endDate)}`
-      : anime.startDate
-      ? `${fmtDate(anime.startDate)} ～`
-      : anime.studio || '制作未設定');
+  const relevantSeason = watchingSeason || (anime.seasons || []).find(s => s.status === displayStatus) || (anime.seasons || []).find(s => s.startDate);
+  const startDate = relevantSeason?.startDate ?? anime.startDate;
+  const endDate = relevantSeason?.endDate ?? anime.endDate;
+  const dateText = startDate || endDate ? `${fmtDate(startDate)} ～ ${endDate ? fmtDate(endDate) : ''}` : '放送日未定';
+  const infoText = displayStatus === '放送前' || !isExactDate(startDate) ? dateText : broadcastText || dateText;
 
   const meta = anime.totalEpisodes ? `${infoText}・全${anime.totalEpisodes}話` : infoText;
 

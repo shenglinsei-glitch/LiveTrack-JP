@@ -1,3 +1,4 @@
+import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { theme } from '@/components/common/theme';
@@ -38,6 +39,7 @@ const normalizeDateTimeText = (v?: string) => (v || '').replace(/[\r\n]+/g, ' ')
 const formatCompactDateTime = (v?: string, includeYear: boolean = false) => {
   const s = normalizeDateTimeText(v);
   if (!s) return '';
+  if (!isExactDate(s)) return formatPartialDate(s);
 
   const mDate = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
   if (mDate) {

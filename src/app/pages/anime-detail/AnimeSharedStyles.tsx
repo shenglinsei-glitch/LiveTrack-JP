@@ -1,3 +1,4 @@
+import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
 import React from 'react';
 import { theme } from '@/components/common/theme';
 import { Icons } from '@/components/common/IconButton';
@@ -119,7 +120,10 @@ export const DateField: React.FC<{
   value?: string;
   onChange: (v: string) => void;
   placeholder?: string;
-}> = ({ value, onChange, placeholder = '未設定' }) => (
+  allowPartial?: boolean;
+}> = ({ value, onChange, placeholder = '未設定', allowPartial = false }) => allowPartial ? (
+  <AnnouncementDatePicker value={value} onChange={onChange} placeholder={placeholder} style={nativeDateInputStyle} />
+) : (
   <NativeDateTimeInput
     type="date"
     value={value}

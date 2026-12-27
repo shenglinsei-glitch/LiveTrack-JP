@@ -1,3 +1,4 @@
+import { compareAnnouncementDates, datePrecision } from '@/domain/partialDate';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { normalizeArtistData } from '@/utils/data';
 import { safeSave, safeGet } from '@/utils/storage';
@@ -8,7 +9,7 @@ import { PageShell } from '@/components/common/PageShell';
 import { theme } from '@/components/common/theme';
 import { TEXT } from '@/components/common/constants';
 import { Artist, Status } from '@/domain/types';
-import { calcArtistStatus, parseConcertDate } from '@/domain/logic';
+import { calcArtistStatus, isConcertTourActive } from '@/domain/logic';
 import { ArtistGridCard } from '@/components/ArtistGridCard';
 
 type ArtistSortKey = 'manual' | 'status' | 'name' | 'dateNear' | 'dateFar';
@@ -89,32 +90,41 @@ export const ArtistListPage: React.FC<Props> = ({
     return 'NONE';
   };
 
-  const getRelevantConcertDate = (artist: Artist, direction: 'near' | 'far' = 'near'): Date | null => {
+  const getRelevantConcertDate = (artist: Artist, direction: 'near' | 'far' = 'near', activeOnly = false): string | undefined => {
     const activeStatusFilters = new Set<Status>((prefs.filters || []).filter((key): key is Status => (
       key === '発売前' || key === '検討中' || key === '抽選中' || key === '参戦予定' || key === '参戦済み' || key === '見送'
     )));
 
-    const dates: Date[] = [];
+    const dates: string[] = [];
     for (const tour of artist.tours || []) {
       for (const concert of tour.concerts || []) {
         if (activeStatusFilters.size > 0 && !activeStatusFilters.has(concert.status)) continue;
-        const candidates = [concert.concertAt, concert.date];
-        for (const value of candidates) {
-          const d = parseConcertDate(value, 'CONCERT');
-          if (d) dates.push(d);
-        }
+        if (activeOnly && !isConcertTourActive(concert)) continue;
+        const value = concert.concertAt || concert.date;
+        if (datePrecision(value) !== 'unknown') dates.push(value);
       }
     }
 
-    if (dates.length === 0) return null;
-    dates.sort((a, b) => a.getTime() - b.getTime());
-    return direction === 'far' ? dates[dates.length - 1] : dates[0];
+    return dates.sort((a, b) => compareAnnouncementDates(a, b, direction === 'far'))[0];
   };
 
   const compareArtistName = (a: Artist, b: Artist) => {
     return (a.name || '').localeCompare((b.name || ''), 'en', { sensitivity: 'base', numeric: true });
   };
 
+  // Re-evaluate status filters when the local day changes, including a PWA resumed from background.
+  const [statusDay, setStatusDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const refreshDay = () => setStatusDay(new Date().toDateString());
+    const timer = window.setInterval(refreshDay, 60_000);
+    window.addEventListener('focus', refreshDay);
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshDay);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
   const displayArtists = useMemo(() => {
     const safeArtists = artists || [];
     const filterSet = new Set<ArtistFilterKey>(prefs.filters || []);
@@ -140,9 +150,8 @@ export const ArtistListPage: React.FC<Props> = ({
         return [...filtered].sort((a, b) => {
           const r = rank(a) - rank(b);
           if (r !== 0) return r;
-          const da = getRelevantConcertDate(a, 'near')?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          const db = getRelevantConcertDate(b, 'near')?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          if (da !== db) return da - db;
+          const dateDiff = compareAnnouncementDates(getRelevantConcertDate(a, 'near', true), getRelevantConcertDate(b, 'near', true));
+          if (dateDiff) return dateDiff;
           return compareArtistName(a, b);
         });
       }
@@ -150,22 +159,20 @@ export const ArtistListPage: React.FC<Props> = ({
         return [...filtered].sort((a, b) => compareArtistName(a, b));
       case 'dateNear':
         return [...filtered].sort((a, b) => {
-          const da = getRelevantConcertDate(a, 'near')?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          const db = getRelevantConcertDate(b, 'near')?.getTime() ?? Number.MAX_SAFE_INTEGER;
-          if (da !== db) return da - db;
+          const dateDiff = compareAnnouncementDates(getRelevantConcertDate(a, 'near'), getRelevantConcertDate(b, 'near'));
+          if (dateDiff) return dateDiff;
           return compareArtistName(a, b);
         });
       case 'dateFar':
         return [...filtered].sort((a, b) => {
-          const da = getRelevantConcertDate(a, 'far')?.getTime() ?? Number.MIN_SAFE_INTEGER;
-          const db = getRelevantConcertDate(b, 'far')?.getTime() ?? Number.MIN_SAFE_INTEGER;
-          if (da !== db) return db - da;
+          const dateDiff = compareAnnouncementDates(getRelevantConcertDate(a, 'far'), getRelevantConcertDate(b, 'far'), true);
+          if (dateDiff) return dateDiff;
           return compareArtistName(a, b);
         });
       default:
         return filtered;
     }
-  }, [artists, baseManual, prefs]);
+  }, [artists, baseManual, prefs, statusDay]);
 
   const handleRefresh = () => {
     if (refreshState !== 'idle') return;

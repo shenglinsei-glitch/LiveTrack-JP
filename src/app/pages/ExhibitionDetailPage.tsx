@@ -1,3 +1,5 @@
+import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
+import { isExactDate, formatPartialDate, formatAnnouncementDate } from '@/domain/partialDate';
 import React, { useState, useEffect, useMemo } from 'react';
 import dayjs from 'dayjs';
 import { theme } from '@/components/common/theme';
@@ -38,6 +40,7 @@ interface ExhibitionDetailPageProps {
 
 const formatDateWithWeekday = (dateStr?: string) => {
   if (!dateStr) return '';
+  if (!isExactDate(dateStr)) return formatPartialDate(dateStr);
   const d = dayjs(dateStr);
   if (!d.isValid()) return dateStr;
   const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
@@ -220,7 +223,7 @@ export const ExhibitionDetailPage: React.FC<ExhibitionDetailPageProps> = ({
         tags={
           <>
             <StatusBadge domain="exhibition" status={effectiveStatus} style={{ minHeight: 28, padding: '0 12px', borderRadius: 999, fontSize: 12, lineHeight: 1 }} />
-            <DetailChip label={`${formData.startDate?.replace(/-/g, '/') || ''}${formData.startDate || formData.endDate ? ' ～ ' : ''}${formData.endDate?.replace(/-/g, '/') || ''}`} subtle />
+            <DetailChip label={`${formatAnnouncementDate(formData.startDate, '')}${formData.startDate || formData.endDate ? ' ～ ' : ''}${formatAnnouncementDate(formData.endDate, '')}`} subtle />
             {!isEditMode && urlList.length > 0 && urlList[0].url ? (
               <DetailLinkIconButton onClick={() => window.open(urlList[0].url, '_blank', 'noopener,noreferrer')} title={urlList[0].name || '公式サイトを開く'} />
             ) : null}
@@ -246,7 +249,7 @@ export const ExhibitionDetailPage: React.FC<ExhibitionDetailPageProps> = ({
       {!isEditMode ? (
         <DetailSection title="スケジュール">
           <InfoGrid items={[
-            { label: '会期', value: formData.startDate && formData.endDate ? `${formatDateWithWeekday(formData.startDate)} 〜 ${formatDateWithWeekday(formData.endDate)}` : '' },
+            { label: '会期', value: formData.startDate || formData.endDate ? `${formatDateWithWeekday(formData.startDate) || '未定'} 〜 ${formatDateWithWeekday(formData.endDate) || '未定'}` : '未定' },
             { label: '開館情報', value: regularOpen && regularClose ? `${regularOpen} 〜 ${regularClose}` : '' },
           ]} />
 
@@ -282,12 +285,12 @@ export const ExhibitionDetailPage: React.FC<ExhibitionDetailPageProps> = ({
         </DetailSection>
       ) : (
         <FormSection title="スケジュール">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
             <FormField label="開始日">
-              <NativeDateTimeInput type="date" value={formData.startDate || ''} onChange={value => setFormData(p => ({ ...p, startDate: value }))} style={inputStyle} />
+              <AnnouncementDatePicker placeholder="開始日" value={formData.startDate || ''} onChange={value => setFormData(p => ({ ...p, startDate: value }))} style={inputStyle} />
             </FormField>
             <FormField label="終了日">
-              <NativeDateTimeInput type="date" value={formData.endDate || ''} onChange={value => setFormData(p => ({ ...p, endDate: value }))} style={inputStyle} />
+              <AnnouncementDatePicker placeholder="終了日" value={formData.endDate || ''} onChange={value => setFormData(p => ({ ...p, endDate: value }))} style={inputStyle} />
             </FormField>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>

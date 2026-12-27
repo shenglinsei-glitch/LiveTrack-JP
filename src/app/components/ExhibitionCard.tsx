@@ -1,3 +1,4 @@
+import { formatAnnouncementDate } from '@/domain/partialDate';
 import React from 'react';
 import { Exhibition } from '@/domain/types';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -30,7 +31,7 @@ export const ExhibitionCard: React.FC<ExhibitionCardProps> = ({
   const displayImage = imageUrl || exhibition?.imageUrl;
   const displayImageId = imageId || exhibition?.imageIds?.[0];
   const displayTitle = overrideTitle || exhibition?.title || '';
-  const displaySubtitle = overrideSubtitle || (exhibition ? `${exhibition.startDate?.replace(/-/g, '.')} - ${exhibition.endDate?.replace(/-/g, '.')}` : '');
+  const displaySubtitle = overrideSubtitle || (exhibition ? `${formatAnnouncementDate(exhibition.startDate, '未定', '.')} - ${formatAnnouncementDate(exhibition.endDate, '未定', '.')}` : '');
 
   return (
     <PosterCard

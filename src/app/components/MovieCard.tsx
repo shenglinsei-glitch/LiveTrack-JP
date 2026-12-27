@@ -1,8 +1,8 @@
+import { formatAnnouncementDate } from '@/domain/partialDate';
 import React from 'react';
 import { Movie } from '@/domain/types';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { PosterCard } from '@/components/common/PosterCard';
-import dayjs from 'dayjs';
 
 interface MovieCardProps {
   movie?: Movie;
@@ -16,7 +16,7 @@ interface MovieCardProps {
   compact?: boolean;
 }
 
-const fmtDate = (date?: string) => (date ? dayjs(date).format('YYYY/MM/DD') : '未設定');
+const fmtDate = (date?: string) => formatAnnouncementDate(date);
 
 export const MovieCard: React.FC<MovieCardProps> = ({
   movie,

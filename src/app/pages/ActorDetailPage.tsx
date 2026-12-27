@@ -1,3 +1,4 @@
+import { formatAnnouncementDate, compareAnnouncementDates } from '@/domain/partialDate';
 import React, { useMemo, useState } from 'react';
 import { Actor, Movie } from '@/domain/types';
 import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
@@ -21,7 +22,7 @@ interface ActorDetailPageProps {
 }
 
 const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
-const fmtDate = (date?: string) => date && dayjs(date).isValid() ? dayjs(date).format('YYYY/MM/DD') : '';
+const fmtDate = (date?: string) => formatAnnouncementDate(date, '');
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -46,7 +47,7 @@ export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies,
     const key = normalizeName(actor.name);
     return (movies || [])
       .filter(movie => (movie.actors || []).some(name => normalizeName(name) === key))
-      .sort((a, b) => dayjs(b.watchDate || b.releaseDate || b.updatedAt).valueOf() - dayjs(a.watchDate || a.releaseDate || a.updatedAt).valueOf());
+      .sort((a, b) => compareAnnouncementDates(a.watchDate || a.releaseDate, b.watchDate || b.releaseDate, true));
   }, [actor.name, movies]);
 
   const backgroundUrl = formData.avatar || relatedMovies.find(m => m.posterUrl)?.posterUrl || '';

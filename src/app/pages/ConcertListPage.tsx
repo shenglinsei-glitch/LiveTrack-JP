@@ -1,3 +1,4 @@
+import { isExactDate, formatPartialDate, compareAnnouncementDates } from '@/domain/partialDate';
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { PageShell } from '@/components/common/PageShell';
@@ -61,6 +62,7 @@ const normalizeDateTimeText = (v?: string) => (v || '').replace(/[\r\n]+/g, ' ')
 const formatCompactDateTime = (v?: string, includeYear: boolean = false) => {
   const s = normalizeDateTimeText(v);
   if (!s) return '';
+  if (!isExactDate(s)) return formatPartialDate(s);
 
   const mDate = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
   if (mDate) {
@@ -94,25 +96,6 @@ const formatCompactDateTime = (v?: string, includeYear: boolean = false) => {
   return s;
 };
 
-const parseDateLoose = (v?: string): Date | null => {
-  const s = normalizeDateTimeText(v);
-  if (!s || s === TEXT?.GLOBAL?.TBD) return null;
-
-  // iOS safer
-  const standardized = s.replace(/-/g, '/');
-  const d = new Date(standardized);
-  if (!isNaN(d.getTime())) return d;
-
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?/);
-  if (!m) return null;
-  const y = parseInt(m[1], 10);
-  const mo = parseInt(m[2], 10) - 1;
-  const da = parseInt(m[3], 10);
-  const hh = m[4] ? parseInt(m[4], 10) : 12;
-  const mm = m[5] ? parseInt(m[5], 10) : 0;
-  const dd = new Date(y, mo, da, hh, mm, 0);
-  return isNaN(dd.getTime()) ? null : dd;
-};
 
 const ALL_STATUSES: Status[] = ['発売前', '検討中', '抽選中', '参戦予定', '参戦済み', '見送'] as Status[];
 const IMPORTANT_STATUSES: Status[] = ['発売前', '検討中', '抽選中', '参戦予定'] as Status[];
@@ -127,18 +110,15 @@ const getPrimaryDateStr = (c: ConcertWithMetadata) => {
   return c.concertAt || c.date || '';
 };
 
-const compareByDate = (a: ConcertWithMetadata, b: ConcertWithMetadata) => {
-  const da = parseDateLoose(getPrimaryDateStr(a));
-  const db = parseDateLoose(getPrimaryDateStr(b));
-  const ta = da ? da.getTime() : Number.POSITIVE_INFINITY;
-  const tb = db ? db.getTime() : Number.POSITIVE_INFINITY;
-  if (ta !== tb) return ta - tb;
+const compareByDate = (a: ConcertWithMetadata, b: ConcertWithMetadata, descending = false) => {
+  const dateDiff = compareAnnouncementDates(getPrimaryDateStr(a), getPrimaryDateStr(b), descending);
+  if (dateDiff) return dateDiff;
   const byArtist = a.artistName.localeCompare(b.artistName);
   if (byArtist !== 0) return byArtist;
   return (a.tourName || '').localeCompare(b.tourName || '');
 };
 
-const compareByDateDesc = (a: ConcertWithMetadata, b: ConcertWithMetadata) => compareByDate(b, a);
+const compareByDateDesc = (a: ConcertWithMetadata, b: ConcertWithMetadata) => compareByDate(a, b, true);
 
 const compareByArtist = (a: ConcertWithMetadata, b: ConcertWithMetadata) => {
   const byArtist = a.artistName.localeCompare(b.artistName, 'ja');

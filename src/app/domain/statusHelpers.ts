@@ -1,8 +1,10 @@
+import { datePrecision, formatPartialDate, isExactDate } from '@/domain/partialDate';
 import { ExhibitionStatus, Movie } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 
 export const formatCompactDate = (dateStr: string) => {
   if (!dateStr) return '';
+  if (!isExactDate(dateStr)) return formatPartialDate(dateStr);
   const normalized = dateStr.replace('T', ' ');
   const parts = normalized.split(' ')[0].split('-');
   if (parts.length === 3) return `${parts[1]}/${parts[2]}`;
@@ -13,7 +15,7 @@ export const toDateTimeLocal = (value?: string) => (value ? value.replace(' ', '
 export const fromDateTimeLocal = (value: string) => value.replace('T', ' ');
 
 export const parseMovieFlexibleDate = (value?: string): Date | null => {
-  if (!value) return null;
+  if (!value || datePrecision(value) === 'year' || datePrecision(value) === 'month') return null;
 
   const normalized = String(value)
     .trim()

@@ -1,3 +1,5 @@
+import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
+import { datePrecision, formatAnnouncementDate } from '@/domain/partialDate';
 import React, { useState, useEffect } from 'react';
 import { GlassCard } from '@/components/common/GlassCard';
 import { TagSelectInput } from '@/components/common/TagSelectInput';
@@ -33,7 +35,7 @@ export function ConcertGroupEditor({ tour, onChange, onDraftChange, venues, onAd
   const selectableDefaults = tour.concerts.filter(c => c.status !== '参戦予定' && c.status !== '参戦済み' && c.status !== '抽選中');
   const toggle = (ids: string[], id: string, checked: boolean) => checked ? [...new Set([...ids, id])] : ids.filter(x => x !== id);
   const addDates = () => {
-    const valid = dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    const valid = dates.filter(d => datePrecision(d) !== 'unknown');
     if (!valid.length) return;
     onChange(prev => ({ ...prev, concertDefaults: getConcertDefaults(prev), concerts: [...prev.concerts, ...valid.map(d => makeConcert(prev, d))] }));
     setDates(['']); setNotice(`${valid.length}件の日程を追加しました。`);
@@ -53,7 +55,7 @@ export function ConcertGroupEditor({ tour, onChange, onDraftChange, venues, onAd
         <Field label="チケット価格"><input type="number" min={0} style={inputStyle} value={defaults.price || ''} onChange={e => setDefaults({ price: Number(e.target.value) })} /></Field>
         <Field label="販売サイトURL"><input type="url" style={inputStyle} value={defaults.saleLink} onChange={e => setDefaults({ saleLink: e.target.value })}/></Field>
         {selectableDefaults.length > 0 && <details><summary style={labelStyle}>既存の公演に共通情報を反映</summary>
-          {selectableDefaults.map(c => <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={defaultIds.includes(c.id)} onChange={e => setDefaultIds(v => toggle(v,c.id,e.target.checked))}/>{c.concertAt || c.date}　{c.venue}　{c.status}</label>)}
+          {selectableDefaults.map(c => <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={defaultIds.includes(c.id)} onChange={e => setDefaultIds(v => toggle(v,c.id,e.target.checked))}/>{formatAnnouncementDate(c.concertAt || c.date)}　{c.venue}　{c.status}</label>)}
           <button type="button" style={{ ...buttonStyle, marginTop: 8 }} disabled={!defaultIds.some(id => selectableDefaults.some(c => c.id === id))} onClick={() => { onChange(prev => ({ ...prev, concerts: prev.concerts.map(c => defaultIds.includes(c.id) && selectableDefaults.some(x => x.id === c.id) ? { ...c, ...getConcertDefaults(prev) } : c) })); setDefaultIds([]); setNotice('選択した公演に共通情報を反映しました。'); }}>選択した公演に反映（会場・価格・URL）</button>
         </details>}
       </>}
@@ -61,7 +63,7 @@ export function ConcertGroupEditor({ tour, onChange, onDraftChange, venues, onAd
     <GlassCard padding={theme.spacing.md} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ fontWeight: 700, fontSize: 14 }}>公演日程の一括追加</div>
       <div style={labelStyle}>日付のみで追加できます。開場・開演時刻は後から入力可能。</div>
-      {dates.map((date, i) => <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}><div style={{ flex: 1, minWidth: 0 }}><NativeDateTimeInput type="date" value={date} onChange={value => setDates(prev => prev.map((d,j) => j === i ? value : d))} style={inputStyle}/></div><button type="button" aria-label="日程を削除" style={{ ...buttonStyle, width: 'auto' }} onClick={() => setDates(prev => prev.length === 1 ? [''] : prev.filter((_,j) => j !== i))}>×</button></div>)}
+      {dates.map((date, i) => <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}><div style={{ flex: 1, minWidth: 0 }}><AnnouncementDatePicker value={date} onChange={value => setDates(prev => prev.map((d,j) => j === i ? value : d))} style={inputStyle} placeholder="公演日"/></div><button type="button" aria-label="日程を削除" style={{ ...buttonStyle, width: 'auto' }} onClick={() => setDates(prev => prev.length === 1 ? [''] : prev.filter((_,j) => j !== i))}>×</button></div>)}
       <div style={grid}><button type="button" style={buttonStyle} onClick={() => setDates(v => [...v, ''])}>＋ 日程追加</button><button type="button" style={buttonStyle} disabled={!dates.some(Boolean)} onClick={addDates}>公演一覧に追加</button></div>
     </GlassCard>
     <GlassCard padding={theme.spacing.md} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -79,7 +81,7 @@ export function ConcertGroupEditor({ tour, onChange, onDraftChange, venues, onAd
         <Field label="販売サイトURL"><input type="url" style={inputStyle} value={round.saleLink} onChange={e => patchRound({ saleLink: e.target.value })}/></Field>
         <Field label="反映後のステータス"><select style={inputStyle} value={status} onChange={e => { setStatus(e.target.value as RoundStatus); setRoundDirty(true); }}><option>発売前</option><option>検討中</option><option>抽選中</option></select></Field>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', ...labelStyle }}><span>対象公演 ({targets.length}件)</span><button type="button" style={{ ...buttonStyle, width: 'auto', padding: '4px 8px' }} onClick={() => { setSelected(targets.length === eligible.length ? [] : eligible.map(c => c.id)); setRoundDirty(true); }}>全選択 / 解除</button></div>
-        {tour.concerts.map(c => <label key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, opacity: isRoundEligible(c, round.id) ? 1 : .5 }}><input type="checkbox" disabled={!isRoundEligible(c, round.id)} checked={targets.includes(c.id)} onChange={e => { setSelected(v => toggle(v,c.id,e.target.checked)); setRoundDirty(true); }}/><span>{c.concertAt || c.date}　{c.venue}　{c.status}</span></label>)}
+        {tour.concerts.map(c => <label key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, opacity: isRoundEligible(c, round.id) ? 1 : .5 }}><input type="checkbox" disabled={!isRoundEligible(c, round.id)} checked={targets.includes(c.id)} onChange={e => { setSelected(v => toggle(v,c.id,e.target.checked)); setRoundDirty(true); }}/><span>{formatAnnouncementDate(c.concertAt || c.date)}　{c.venue}　{c.status}</span></label>)}
         <button type="button" style={buttonStyle} disabled={!targets.length || !round.lotteryName.trim()} onClick={applyRound}>選択した公演に反映</button>
         <button type="button" style={buttonStyle} onClick={() => { setRound(emptyRound(tour)); setSelected([]); setRoundDirty(false); }}>抽選入力をリセット</button>
         {!!tour.lotteryRounds?.length && <details>
@@ -89,7 +91,7 @@ export function ConcertGroupEditor({ tour, onChange, onDraftChange, venues, onAd
             <div style={labelStyle}>{r.resultAt || '結果日時未設定'}</div>
             {tour.concerts.flatMap(c => {
               const history = (c.lotteryHistory || []).filter(h => h.roundId === r.id);
-              return history.length ? history.map(h => <div key={`${c.id}-${h.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 5 }}><span>{c.concertAt || c.date}　{c.venue}</span><span>{h.result === 'WON' ? '当選' : '落選'}</span></div>) : c.lotteryRoundId === r.id ? [<div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 5 }}><span>{c.concertAt || c.date}　{c.venue}</span><span>{c.status}</span></div>] : [];
+              return history.length ? history.map(h => <div key={`${c.id}-${h.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 5 }}><span>{formatAnnouncementDate(c.concertAt || c.date)}　{c.venue}</span><span>{h.result === 'WON' ? '当選' : '落選'}</span></div>) : c.lotteryRoundId === r.id ? [<div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 5 }}><span>{formatAnnouncementDate(c.concertAt || c.date)}　{c.venue}</span><span>{c.status}</span></div>] : [];
             })}
           </div>)}
         </details>}

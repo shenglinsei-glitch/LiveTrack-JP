@@ -1,3 +1,4 @@
+import { isExactDate } from '@/domain/partialDate';
 import React from 'react';
 import dayjs from 'dayjs';
 import { CalendarEvent, Exhibition } from '@/domain/types';
@@ -89,6 +90,7 @@ export const CalendarGrid: React.FC<Props> = ({
 
     const weekExhibitions = exhibitions
       .filter((ex) => {
+        if (!isExactDate(ex.startDate) || !isExactDate(ex.endDate)) return false;
         const start = dayjs(ex.startDate).startOf('day');
         const end = dayjs(ex.endDate).endOf('day');
         return (start.isBefore(endOfWeek) || start.isSame(endOfWeek)) && (end.isAfter(startOfWeek) || end.isSame(startOfWeek));
