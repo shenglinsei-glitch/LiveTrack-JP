@@ -265,7 +265,7 @@ export const CalendarGrid: React.FC<Props> = ({
                     {d.day}
                   </div>
 
-                  {(mode === 'all' || mode === 'concert' || mode === 'movie' || mode === 'anime' || mode === 'gacha') && musicEvents.length > 0 && (() => {
+                  {(mode === 'all' || mode === 'concert' || mode === 'movie' || mode === 'drama' || mode === 'anime' || mode === 'gacha') && musicEvents.length > 0 && (() => {
                     const filteredEvents = getVisibleCalendarEventsForMode(musicEvents, mode);
                     if (!filteredEvents.length) return null;
                     const sorted = [...filteredEvents].sort((a, b) => EVENT_PRIORITY[a.type] - EVENT_PRIORITY[b.type]);

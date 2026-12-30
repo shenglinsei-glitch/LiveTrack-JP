@@ -1,3 +1,6 @@
+import { DramaStatusCard } from '@/pages/drama/DramaPages';
+import { broadcastStatus, dramaStatusItems } from '@/domain/drama';
+import type {Drama} from '@/domain/types';
 import { compareAnnouncementDates, formatAnnouncementDate } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
 import { theme } from '@/components/common/theme';
@@ -16,6 +19,9 @@ interface Props {
   artists: Artist[];
   exhibitions: Exhibition[];
   movies: Movie[];
+  dramas: Drama[];
+  onOpenDramaDetail:(id:string)=>void;
+  onUpdateDramaStatus:(id:string,patch:Partial<Drama>)=>void;
   animes: Anime[];
   onOpenConcert: (aid: string, tid: string, cid: string) => void;
   onOpenArtist: (artistId: string) => void;
@@ -32,7 +38,7 @@ interface Props {
   onImport: (data: any) => void;
 }
 
-type StatusTab = 'ALL' | 'CONCERT' | 'EXHIBITION' | 'MOVIE' | 'ANIME';
+type StatusTab = 'ALL' | 'CONCERT' | 'EXHIBITION' | 'MOVIE' | 'DRAMA' | 'ANIME';
 type SectionKey = 'all' | 'pending' | 'decided' | 'upcoming' | 'history';
 type SortKey = 'date_asc' | 'date_desc' | 'type' | 'status';
 
@@ -49,7 +55,7 @@ const getSectionLabel = (key: SectionKey) => {
     case 'decided':
       return '決定済';
     case 'upcoming':
-      return '未上映';
+      return '公開・放送予定';
     case 'history':
       return '履歴';
     default:
@@ -106,6 +112,7 @@ export const StatusPage: React.FC<Props> = ({
   artists,
   exhibitions,
   movies,
+  dramas, onOpenDramaDetail, onUpdateDramaStatus,
   animes,
   onOpenConcert,
   onOpenArtist,
@@ -131,12 +138,13 @@ export const StatusPage: React.FC<Props> = ({
   const [movieWatchedAction, setMovieWatchedAction] = useState<MovieWatchedAction | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const allItems = useMemo(() => generateStatusItems(artists, exhibitions, movies, animes) || [], [artists, exhibitions, movies, animes]);
+  const allItems = useMemo(() => [...generateStatusItems(artists, exhibitions, movies, animes), ...dramaStatusItems(dramas)], [artists, exhibitions, movies, animes, dramas]);
 
   const filteredItems = useMemo(() => {
     if (activeTab === 'ALL') return allItems;
     if (activeTab === 'CONCERT') return allItems.filter((item) => item.type === 'concert');
     if (activeTab === 'EXHIBITION') return allItems.filter((item) => item.type === 'exhibition');
+    if (activeTab === 'DRAMA') return allItems.filter(item=>item.type==='drama');
     if (activeTab === 'MOVIE') return allItems.filter((item) => item.type === 'movie');
     return allItems.filter((item) => item.type === 'anime');
   }, [allItems, activeTab]);
@@ -156,6 +164,12 @@ export const StatusPage: React.FC<Props> = ({
         return;
       }
 
+      if (item.type === 'drama') {
+        if (item.status==='視聴済み'||item.status==='見送り') history.push(item);
+        else if (item.status==='視聴予定'&&broadcastStatus(item.raw)==='放送予定') upcoming.push(item);
+        else decided.push(item);
+        return;
+      }
       if (item.type === 'anime') {
         if (item.raw?.statusSection === 'upcoming') upcoming.push(item);
         else if (item.raw?.statusSection === 'history' || item.status === '視聴済み' || item.status === '視聴中止' || item.status === '見送り') history.push(item);
@@ -495,6 +509,7 @@ export const StatusPage: React.FC<Props> = ({
       );
     }
 
+    if (item.type === 'drama') return <DramaStatusCard key={item.id} drama={item.raw} onOpen={()=>onOpenDramaDetail(item.parentId)} onUpdate={patch=>onUpdateDramaStatus(item.parentId,patch)}/>;
     if (item.type === 'movie') {
       return (
         <MovieStatusCard
@@ -589,6 +604,7 @@ export const StatusPage: React.FC<Props> = ({
     { key: 'CONCERT', label: '公演' },
     { key: 'EXHIBITION', label: '展覧' },
     { key: 'MOVIE', label: '映画' },
+    { key: 'DRAMA', label: 'ドラマ' },
     { key: 'ANIME', label: 'アニメ' },
   ];
 

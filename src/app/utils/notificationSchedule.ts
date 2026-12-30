@@ -1,4 +1,5 @@
-import { Artist, Exhibition, Movie } from '@/domain/types';
+import { dramaEvents } from '@/domain/drama';
+import { Artist, Exhibition, Movie, Drama } from '@/domain/types';
 import { AppEvent, buildAllAppEvents } from '@/utils/buildAppEvents';
 import {
   getExistingPushSubscription,
@@ -16,6 +17,8 @@ export interface FormalNotificationSettings {
   saleStartMinutes: number;
   movieWatch: boolean;
   movieWatchMinutes: number;
+  dramaBroadcast: boolean;
+  dramaBroadcastMinutes: number;
   exhibitionVisit: boolean;
   exhibitionVisitMinutes: number;
 }
@@ -42,6 +45,8 @@ export const DEFAULT_FORMAL_NOTIFICATION_SETTINGS: FormalNotificationSettings = 
   saleStartMinutes: 60,
   movieWatch: true,
   movieWatchMinutes: 1440,
+  dramaBroadcast: false,
+  dramaBroadcastMinutes: 1440,
   exhibitionVisit: true,
   exhibitionVisitMinutes: 1440,
 };
@@ -124,6 +129,7 @@ export const buildScheduledPushReminders = (
   movies: Movie[],
   exhibitions: Exhibition[],
   settings: FormalNotificationSettings = getFormalNotificationSettings(),
+  dramas: Drama[] = [],
 ): ScheduledPushReminder[] => {
   const items: ScheduledPushReminder[] = [];
   const now = Date.now();
@@ -204,6 +210,14 @@ export const buildScheduledPushReminders = (
     }
   });
 
+  // Date-only broadcast announcements: use a documented 09:00 local reminder anchor.
+  if (settings.dramaBroadcast) for (const event of dramaEvents(dramas)) {
+    if (event.label !== '放送開始' || event.status === '見送り' || event.status === '視聴済み') continue;
+    const eventAt = parseExactAt(event.date + ' 09:00');
+    if (eventAt) items.push(reminder(event.id,eventAt,settings.dramaBroadcastMinutes,event.title,
+      settings.dramaBroadcastMinutes===1440?'明日 放送開始':'本日 放送開始','movie'));
+  }
+
   return items
     .filter((item) => item.notifyAt > now + 5_000)
     .sort((a, b) => a.notifyAt - b.notifyAt || a.id.localeCompare(b.id));
@@ -223,6 +237,7 @@ export const syncScheduledPushReminders = async (
   movies: Movie[],
   exhibitions: Exhibition[],
   settings: FormalNotificationSettings = getFormalNotificationSettings(),
+  dramas: Drama[] = [],
 ) => {
   const serverUrl = getPushServerUrl();
   if (!serverUrl || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
@@ -232,7 +247,7 @@ export const syncScheduledPushReminders = async (
   const subscription = await getExistingPushSubscription().catch(() => null);
   if (!subscription) return { ok: false, skipped: true, count: 0 };
 
-  const reminders = buildScheduledPushReminders(artists, movies, exhibitions, settings);
+  const reminders = buildScheduledPushReminders(artists, movies, exhibitions, settings, dramas);
   const response = await fetch(`${serverUrl}/sync-reminders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

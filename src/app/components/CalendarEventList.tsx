@@ -15,6 +15,7 @@ interface Props {
   monthExhibitions: Exhibition[];
   canExportToSystemCalendar?: boolean;
   onOpenCalendarExport?: () => void;
+  onOpenDrama: (id:string)=>void;
   onOpenMovie: (movieId: string) => void;
   onOpenAnime?: (animeId: string) => void;
   onOpenExhibition: (exhibitionId: string) => void;
@@ -30,6 +31,7 @@ export const CalendarEventList: React.FC<Props> = ({
   monthExhibitions,
   canExportToSystemCalendar,
   onOpenCalendarExport,
+  onOpenDrama,
   onOpenMovie,
   onOpenAnime,
   onOpenExhibition,
@@ -39,11 +41,12 @@ export const CalendarEventList: React.FC<Props> = ({
   const renderCalendarEventCard = (ev: CalendarEvent, idx: number, showDate = false) => {
     const isMuted = isNonParticipatingCalendarEvent(ev);
     const eventColor = getCalendarEventListColor(ev);
-    const eventCode = ev.type === '映画' ? 'MOV' : ev.type === 'アニメ' ? 'ANI' : ev.type === '展覧' ? 'EXH' : ev.type === 'ガチャ' ? 'GAC' : 'LIVE';
-    const statusLabel = ev.type === '映画' || ev.type === 'アニメ' || ev.type === '展覧' || ev.type === 'ガチャ' ? ev.status : TEXT.STATUS[ev.status as keyof typeof TEXT.STATUS] || ev.status;
+    const eventCode = ev.type === 'ドラマ' ? 'DRM' : ev.type === '映画' ? 'MOV' : ev.type === 'アニメ' ? 'ANI' : ev.type === '展覧' ? 'EXH' : ev.type === 'ガチャ' ? 'GAC' : 'LIVE';
+    const statusLabel = ev.type === 'ドラマ' || ev.type === '映画' || ev.type === 'アニメ' || ev.type === '展覧' || ev.type === 'ガチャ' ? ev.status : TEXT.STATUS[ev.status as keyof typeof TEXT.STATUS] || ev.status;
     const statusBadgeStyle = getEventStatusBadgeStyle(eventColor, isMuted);
     const handleClick = () => {
-      if (ev.type === '映画') onOpenMovie(ev.movieId || '');
+      if (ev.type === 'ドラマ') onOpenDrama(ev.dramaId || '');
+      else if (ev.type === '映画') onOpenMovie(ev.movieId || '');
       else if (ev.type === 'アニメ') onOpenAnime?.(ev.animeId || '');
       else if (ev.type === '展覧') onOpenExhibition(ev.exhibitionId || '');
       else if (ev.type === 'ガチャ') onOpenGacha?.(ev.gachaId || '');
@@ -51,7 +54,7 @@ export const CalendarEventList: React.FC<Props> = ({
     };
 
     return (
-      <div key={`${ev.dateKey}-${ev.movieId || ev.animeId || ev.exhibitionId || ev.gachaId || ev.concertId}-${ev.type}-${ev.status}-${idx}`} onClick={handleClick} style={isMuted ? mutedEventCardStyle : eventCardStyle}>
+      <div key={`${ev.dateKey}-${ev.dramaId || ev.movieId || ev.animeId || ev.exhibitionId || ev.gachaId || ev.concertId}-${ev.type}-${ev.status}-${idx}`} onClick={handleClick} style={isMuted ? mutedEventCardStyle : eventCardStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
           <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <div style={{ fontSize: showDate ? '11px' : '10px', fontWeight: '800', color: eventColor }}>
@@ -68,7 +71,7 @@ export const CalendarEventList: React.FC<Props> = ({
             <div style={{ fontSize: '15px', fontWeight: '800', color: isMuted ? theme.colors.textSecondary : theme.colors.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ev.title}</div>
             <div style={{ fontSize: '12px', color: isMuted ? theme.colors.textWeak : theme.colors.textSecondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: eventColor }} />
-              {ev.type}
+              {ev.type}{ev.eventLabel ? " · "+ev.eventLabel : ""}
             </div>
           </div>
         </div>
@@ -98,7 +101,7 @@ export const CalendarEventList: React.FC<Props> = ({
     </div>
   );
 
-  const isEventMode = mode === 'all' || mode === 'concert' || mode === 'movie' || mode === 'anime' || mode === 'gacha';
+  const isEventMode = mode === 'all' || mode === 'concert' || mode === 'movie' || mode === 'drama' || mode === 'anime' || mode === 'gacha';
   const headerText = selectedDateKey
     ? `${selectedDateKey.replace(/-/g, '.')} の予定`
     : 'これからの予定';

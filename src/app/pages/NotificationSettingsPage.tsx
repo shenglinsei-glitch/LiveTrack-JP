@@ -3,7 +3,7 @@ import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
 import { GlassCard } from '@/components/common/GlassCard';
 import { IconButton, Icons } from '@/components/common/IconButton';
 import { theme } from '@/components/common/theme';
-import { Artist, Exhibition, Movie } from '@/domain/types';
+import { Artist, Exhibition, Movie, Drama } from '@/domain/types';
 import {
   buildScheduledPushReminders,
   getFormalNotificationSettings,
@@ -30,6 +30,7 @@ interface NotificationSettingsPageProps {
   onBack: () => void;
   artists: Artist[];
   movies: Movie[];
+  dramas: Drama[];
   exhibitions: Exhibition[];
 }
 
@@ -43,7 +44,7 @@ const stateLabel = (state: NotificationSupportState) => {
   }
 };
 
-export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> = ({ onBack, artists, movies, exhibitions }) => {
+export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> = ({ onBack, artists, movies, dramas, exhibitions }) => {
   const [state, setState] = useState<NotificationSupportState>(() => getNotificationSupportState());
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,8 +53,8 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
   const [pushRegistered, setPushRegistered] = useState(false);
   const [formalSettings, setFormalSettings] = useState<FormalNotificationSettings>(() => getFormalNotificationSettings());
   const scheduledCount = useMemo(
-    () => buildScheduledPushReminders(artists, movies, exhibitions, formalSettings).length,
-    [artists, movies, exhibitions, formalSettings],
+    () => buildScheduledPushReminders(artists, movies, exhibitions, formalSettings, dramas).length,
+    [artists, movies, exhibitions, formalSettings, dramas],
   );
 
   const refreshState = () => setState(getNotificationSupportState());
@@ -129,7 +130,7 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
 
   const handleSyncFormalNotifications = () => run(async () => {
     setPushServerUrl(serverUrl);
-    const result = await syncScheduledPushReminders(artists, movies, exhibitions, formalSettings);
+    const result = await syncScheduledPushReminders(artists, movies, exhibitions, formalSettings, dramas);
     if (result.skipped) {
       throw new Error('先にこのiPhoneをPush登録してください。');
     }
@@ -332,6 +333,14 @@ export const NotificationSettingsPage: React.FC<NotificationSettingsPageProps> =
               </select>
             </div>
 
+            <div style={rowStyle}>
+              <label style={{ display:'flex',alignItems:'center',gap:8,fontSize:13,color:theme.colors.text }}>
+                <input type="checkbox" checked={formalSettings.dramaBroadcast} onChange={e=>updateFormalSetting('dramaBroadcast',e.target.checked)}/>ドラマ放送開始
+              </label>
+              <select style={selectStyle} value={formalSettings.dramaBroadcastMinutes} disabled={!formalSettings.dramaBroadcast} onChange={e=>updateFormalSetting('dramaBroadcastMinutes',Number(e.target.value))}>
+                <option value={1440}>前日 9:00</option><option value={0}>当日 9:00</option>
+              </select>
+            </div>
             <div style={rowStyle}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.colors.text }}>
                 <input type="checkbox" checked={formalSettings.exhibitionVisit} onChange={(e) => updateFormalSetting('exhibitionVisit', e.target.checked)} />

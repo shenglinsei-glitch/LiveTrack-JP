@@ -1,3 +1,5 @@
+import { dramaCalendarEvents } from '@/domain/drama';
+import type {Drama} from '@/domain/types';
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageShell } from '@/components/common/PageShell';
 import { theme } from '@/components/common/theme';
@@ -31,6 +33,8 @@ interface Props {
   artists: Artist[];
   exhibitions: Exhibition[];
   movies: Movie[];
+  dramas: Drama[];
+  onOpenDrama:(id:string)=>void;
   animes: Anime[];
   gachas: Gacha[];
   onOpenArtist: (artistId: string) => void;
@@ -48,6 +52,7 @@ export const CalendarPage: React.FC<Props> = ({
   artists,
   exhibitions,
   movies,
+  dramas, onOpenDrama,
   animes,
   gachas,
   onOpenArtist,
@@ -82,7 +87,7 @@ export const CalendarPage: React.FC<Props> = ({
     setSelectedDateKey(null);
   }, [currentDate.getFullYear(), currentDate.getMonth(), mode]);
 
-  const allEvents = useMemo(() => buildCalendarEvents(artists, { showAttended, showSkipped }, movies, animes, gachas), [artists, showAttended, showSkipped, movies, animes, gachas]);
+  const allEvents = useMemo(() => [...buildCalendarEvents(artists, { showAttended, showSkipped }, movies, animes, gachas), ...dramaCalendarEvents(dramas,{showAttended,showSkipped})], [artists, showAttended, showSkipped, movies, animes, gachas, dramas]);
 
   const exhibitionMilestoneEvents = useMemo(() => buildExhibitionMilestoneEvents(exhibitions, { showAttended, showSkipped }), [exhibitions, showAttended, showSkipped]);
 
@@ -151,9 +156,10 @@ export const CalendarPage: React.FC<Props> = ({
       mode,
       artists,
       movies,
+      dramas,
       selectedExhibitions: selectedExhibitionsForExport,
     }),
-    [artists, mode, movies, selectedDateKey, selectedExhibitionsForExport]
+    [artists, mode, movies, dramas, selectedDateKey, selectedExhibitionsForExport]
   );
 
   const selectedCalendarExportItems = useMemo(
@@ -306,7 +312,7 @@ export const CalendarPage: React.FC<Props> = ({
                 gap: 8,
               }}
             >
-              <span>{mode === 'all' ? 'すべて' : mode === 'concert' ? '公演' : mode === 'exhibition' ? '展覧' : mode === 'movie' ? '映画' : mode === 'anime' ? 'アニメ' : 'ガチャ'}</span>
+              <span>{mode === 'all' ? 'すべて' : mode === 'concert' ? '公演' : mode === 'exhibition' ? '展覧' : mode === 'drama' ? 'ドラマ' : mode === 'movie' ? '映画' : mode === 'anime' ? 'アニメ' : 'ガチャ'}</span>
               <span style={{ fontSize: 10, opacity: 0.45 }}>▼</span>
             </button>
             {isModeMenuOpen && (
@@ -318,6 +324,7 @@ export const CalendarPage: React.FC<Props> = ({
                     { key: 'concert', label: '公演' },
                     { key: 'exhibition', label: '展覧' },
                     { key: 'movie', label: '映画' },
+                    {key:'drama',label:'ドラマ'},
                     { key: 'anime', label: 'アニメ' },
                     { key: 'gacha', label: 'ガチャ' },
                   ].map((item) => (
@@ -412,6 +419,7 @@ export const CalendarPage: React.FC<Props> = ({
           monthExhibitions={monthExhibitions}
           canExportToSystemCalendar={calendarExportCandidates.length > 0}
           onOpenCalendarExport={handleOpenCalendarExport}
+          onOpenDrama={onOpenDrama}
           onOpenMovie={onOpenMovie}
           onOpenAnime={onOpenAnime}
           onOpenExhibition={onOpenExhibition}

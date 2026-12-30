@@ -85,6 +85,7 @@ export const EVENT_PRIORITY: Record<CalendarEventType, number> = {
   // Fix: Added missing '展覧' property to Record
   ['展覧']: 5,
   ['映画']: 6,
+  ['ドラマ']: 6.5,
   ['アニメ']: 7,
   ['ガチャ']: 8,
 };

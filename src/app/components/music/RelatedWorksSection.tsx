@@ -7,13 +7,13 @@ import { useMusic } from './MusicContext';
 import { musicButton, musicRow, primaryMusicButton } from './musicStyles';
 
 export const RelatedWorksSection: React.FC<{ artistId: string }> = ({ artistId }) => {
-  const { movies, animes, openWork } = useMusic();
-  const [filter, setFilter] = useState<'すべて' | '映画' | 'アニメ'>('すべて');
-  const works = getRelatedMusicWorks(artistId, movies, animes);
+  const { movies, dramas, animes, openWork } = useMusic();
+  const [filter, setFilter] = useState<'すべて' | '映画' | 'ドラマ' | 'アニメ'>('すべて');
+  const works = getRelatedMusicWorks(artistId, movies, animes, dramas);
   const visible = works.filter(w => filter === 'すべて' || w.kind === filter);
   return <DetailSection title="関連作品" countLabel={`${works.length}作品`}>
     <div style={{ ...musicRow, flexWrap: 'wrap', marginBottom: 10 }}>
-      {(['すべて', '映画', 'アニメ'] as const).map(t => <button key={t} type="button" aria-pressed={filter === t} style={filter === t ? primaryMusicButton : musicButton} onClick={() => setFilter(t)}>{t}</button>)}
+      {(['すべて', '映画', 'ドラマ', 'アニメ'] as const).map(t => <button key={t} type="button" aria-pressed={filter === t} style={filter === t ? primaryMusicButton : musicButton} onClick={() => setFilter(t)}>{t}</button>)}
     </div>
     <div style={{ display: 'grid', gap: 10, minWidth: 0 }}>
       {visible.map(w => <button key={`${w.kind}-${w.id}`} type="button" style={{ ...musicRow, gap: 12, width: '100%', border: '1px solid rgba(83,190,232,0.16)', background: 'rgba(255,255,255,0.72)', borderRadius: 18, padding: '12px', cursor: 'pointer', textAlign: 'left', overflow: 'hidden' }} onClick={() => openWork(w.kind, w.id)}>

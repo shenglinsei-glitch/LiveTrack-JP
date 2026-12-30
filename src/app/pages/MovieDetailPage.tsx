@@ -1,3 +1,4 @@
+import { RelatedDramasSection } from '@/pages/drama/RelatedDramasSection';
 import { AnnouncementDatePicker } from '@/components/common/AnnouncementDatePicker';
 import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import { MusicInfoEditor } from '@/components/music/MusicInfoEditor';
@@ -769,7 +770,8 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
             </>
           )}
 
-          <UnsavedChangesDialog
+          {!isEditMode && <RelatedDramasSection kind="movie" id={movie.id}/> }
+      <UnsavedChangesDialog
             open={backGuard.isDialogOpen}
             onSaveAndBack={backGuard.saveAndBack}
             onDiscardAndBack={backGuard.discardAndBack}

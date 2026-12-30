@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Actor, Movie } from '@/domain/types';
+import { Actor, Movie, Drama } from '@/domain/types';
 import { PageShell } from '@/components/common/PageShell';
 import { theme } from '@/components/common/theme';
 import { PosterCard } from '@/components/common/PosterCard';
@@ -7,6 +7,7 @@ import { PosterCard } from '@/components/common/PosterCard';
 interface ActorListPageProps {
   actors: Actor[];
   movies: Movie[];
+  dramas: Drama[];
   onOpenActor: (actorId: string) => void;
 }
 
@@ -16,10 +17,11 @@ const getMoviesForActor = (actor: Actor, movies: Movie[]) => {
   return (movies || []).filter(movie => (movie.actors || []).some(name => normalizeName(name) === key));
 };
 
-const ActorGridCard: React.FC<{ actor: Actor; movies: Movie[]; onClick: () => void }> = ({ actor, movies, onClick }) => {
+const ActorGridCard: React.FC<{ actor: Actor; movies: Movie[]; dramas: Drama[]; onClick: () => void }> = ({ actor, movies, dramas, onClick }) => {
   const relatedMovies = getMoviesForActor(actor, movies);
-  const fallbackPoster = relatedMovies.find(m => m.posterUrl)?.posterUrl || '';
-  const countLabel = `${relatedMovies.length} 作品`;
+  const relatedDramas=dramas.filter(d=>d.cast.some(c=>normalizeName(c.name)===normalizeName(actor.name)));
+  const fallbackPoster = relatedMovies.find(m => m.posterUrl)?.posterUrl || relatedDramas.find(d=>d.posterUrl)?.posterUrl || '';
+  const countLabel = `${relatedMovies.length+relatedDramas.length} 作品`;
   const displayImage = actor.avatar || fallbackPoster;
 
   return (
@@ -44,7 +46,7 @@ const ActorGridCard: React.FC<{ actor: Actor; movies: Movie[]; onClick: () => vo
   );
 };
 
-export const ActorListPage: React.FC<ActorListPageProps> = ({ actors, movies, onOpenActor }) => {
+export const ActorListPage: React.FC<ActorListPageProps> = ({ actors, movies, dramas, onOpenActor }) => {
   const displayActors = useMemo(() => {
     return [...(actors || [])].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
   }, [actors]);
@@ -57,7 +59,7 @@ export const ActorListPage: React.FC<ActorListPageProps> = ({ actors, movies, on
             <div style={{ fontSize: 48, opacity: 0.25 }}>🎭</div>
             <div style={{ fontWeight: 800 }}>フォロー中の出演者がありません。</div>
             <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.7, maxWidth: 280 }}>
-              映画詳細の出演者欄から「フォロー」を押すと、この一覧に表示されます。
+              映画・ドラマ詳細の出演者欄から「フォロー」を押すと、この一覧に表示されます。
             </div>
           </div>
         ) : (
@@ -67,6 +69,7 @@ export const ActorListPage: React.FC<ActorListPageProps> = ({ actors, movies, on
                 key={actor.id}
                 actor={actor}
                 movies={movies}
+                dramas={dramas}
                 onClick={() => onOpenActor(actor.id)}
               />
             ))}

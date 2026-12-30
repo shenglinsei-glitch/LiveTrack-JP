@@ -1,6 +1,7 @@
+import { DramaBadge } from '@/pages/drama/DramaPages';
 import { formatAnnouncementDate, compareAnnouncementDates } from '@/domain/partialDate';
 import React, { useMemo, useState } from 'react';
-import { Actor, Movie } from '@/domain/types';
+import { Actor, Movie, Drama } from '@/domain/types';
 import { DetailPageLayout } from '@/components/detail/DetailPageLayout';
 import { DetailHeader, DetailChip } from '@/components/detail/DetailHeader';
 import { Icons, IconButton } from '@/components/common/IconButton';
@@ -15,6 +16,8 @@ import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 interface ActorDetailPageProps {
   actor: Actor;
   movies: Movie[];
+  dramas: Drama[];
+  onOpenDramaDetail:(id:string)=>void;
   onBack: () => void;
   onOpenMovieDetail: (movieId: string) => void;
   onUpdateActor: (actor: Actor) => void;
@@ -39,7 +42,7 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 };
 
-export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies, onBack, onOpenMovieDetail, onUpdateActor, onUnfollowActor }) => {
+export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies, dramas, onOpenDramaDetail, onBack, onOpenMovieDetail, onUpdateActor, onUnfollowActor }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [formData, setFormData] = useState<Actor>(actor);
 
@@ -50,7 +53,8 @@ export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies,
       .sort((a, b) => compareAnnouncementDates(a.watchDate || a.releaseDate, b.watchDate || b.releaseDate, true));
   }, [actor.name, movies]);
 
-  const backgroundUrl = formData.avatar || relatedMovies.find(m => m.posterUrl)?.posterUrl || '';
+  const relatedDramas=dramas.filter(d=>d.cast.some(c=>normalizeName(c.name)===normalizeName(actor.name)));
+  const backgroundUrl = formData.avatar || relatedMovies.find(m => m.posterUrl)?.posterUrl || relatedDramas.find(d=>d.posterUrl)?.posterUrl || '';
   const isDirty = useMemo(() => JSON.stringify(formData) !== JSON.stringify(actor), [formData, actor]);
 
   const save = (shouldBack = false) => {
@@ -95,7 +99,7 @@ export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies,
         tags={
           <>
             <DetailChip label="フォロー中" />
-            <DetailChip label={`${relatedMovies.length}作品`} subtle />
+            <DetailChip label={`${relatedMovies.length+relatedDramas.length}作品`} subtle />
           </>
         }
       />
@@ -116,7 +120,7 @@ export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies,
         </DetailSection>
       )}
 
-      <DetailSection title="出演作品" countLabel={relatedMovies.length ? `${relatedMovies.length}作品` : undefined} defaultOpen>
+      <DetailSection title="出演映画" countLabel={relatedMovies.length ? `${relatedMovies.length}作品` : undefined} defaultOpen>
         {relatedMovies.length === 0 ? (
           <Value>この出演者に紐づく映画はまだありません。</Value>
         ) : (
@@ -152,6 +156,9 @@ export const ActorDetailPage: React.FC<ActorDetailPageProps> = ({ actor, movies,
             ))}
           </div>
         )}
+      </DetailSection>
+      <DetailSection title="出演ドラマ" countLabel={`${relatedDramas.length}作品`} defaultOpen>
+        {relatedDramas.length===0?<Value>出演ドラマはまだありません。</Value>:<div style={{display:'grid',gap:10}}>{relatedDramas.map(d=><button key={d.id} onClick={()=>onOpenDramaDetail(d.id)} style={{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',border:'1px solid rgba(15,23,42,.06)',borderRadius:20,background:'rgba(255,255,255,.72)',padding:10,cursor:'pointer'}}>{d.posterUrl?<img src={d.posterUrl} alt="" style={{width:58,height:82,objectFit:'cover',borderRadius:12,flexShrink:0}}/>:<div style={{width:58,height:82,background:'#eee',display:'grid',placeItems:'center',borderRadius:12}}>📺</div>}<span style={{minWidth:0,flex:1,overflowWrap:'anywhere',fontWeight:900}}>{d.title}<small style={{display:'block',fontWeight:600,margin:'5px 0'}}>{d.cast.filter(c=>normalizeName(c.name)===normalizeName(actor.name)).map(c=>c.role).filter(Boolean).join(' / ')}</small><DramaBadge status={d.status}/></span><span>›</span></button>)}</div>}
       </DetailSection>
       <UnsavedChangesDialog
         open={backGuard.isDialogOpen}

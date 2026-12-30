@@ -1,7 +1,9 @@
+import {dramaEvents} from '@/domain/drama';
+import type {Drama} from '@/domain/types';
 import { exactDateKey } from '@/domain/partialDate';
 import { Artist, Exhibition, Movie } from '@/domain/types';
 
-export type CalendarExportMode = 'all' | 'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha';
+export type CalendarExportMode = 'all' | 'concert' | 'exhibition' | 'movie' | 'drama' | 'anime' | 'gacha';
 
 export interface CalendarExportItem {
   id: string;
@@ -10,6 +12,7 @@ export interface CalendarExportItem {
   startAt: string; // local datetime: YYYY-MM-DDTHH:mm:ss
   endAt: string;   // local datetime: YYYY-MM-DDTHH:mm:ss
   category: string;
+  allDay?: boolean;
 }
 
 export const CALENDAR_EXPORT_FILE_NAME = 'FaveArchive_calendar.ics';
@@ -112,19 +115,26 @@ const makeItem = (input: {
 };
 
 export const getCalendarExportItemDateKey = (item: CalendarExportItem): string => normalizeDateKey(item.startAt) || '';
-export const getCalendarExportItemTimeLabel = (item: CalendarExportItem): string => normalizeTime(item.startAt) || '';
+export const getCalendarExportItemTimeLabel = (item: CalendarExportItem): string => item.allDay ? '終日' : normalizeTime(item.startAt) || '';
 
 export const buildCalendarExportCandidates = (params: {
   dateKey: string | null;
   mode: CalendarExportMode;
   artists: Artist[];
   movies: Movie[];
+  dramas?: Drama[];
   selectedExhibitions: Exhibition[];
 }): CalendarExportItem[] => {
   const { dateKey, mode, artists, movies, selectedExhibitions } = params;
   if (!dateKey) return [];
 
   const items: CalendarExportItem[] = [];
+  if(mode==='all'||mode==='drama') for(const event of dramaEvents(params.dramas||[])){
+    if(event.date!==dateKey || event.status==='見送り')continue;
+    const startAt=makeLocalDateTime(event.date,'00:00');
+    items.push({id:event.id,title:event.label+'：'+event.title,location:event.platform||'',startAt,endAt:addMinutes(startAt,24*60),category:'ドラマ',allDay:true});
+  }
+
 
   if (mode === 'concert' || mode === 'all') {
     artists.forEach((artist) => {
@@ -308,8 +318,13 @@ export const createCalendarIcsText = (items: CalendarExportItem[]): string => {
     lines.push(`UID:${escapeIcsText(item.id)}@favearchive.local`);
     lines.push(`DTSTAMP:${dtstamp}`);
     lines.push(`SUMMARY:${escapeIcsText(item.title)}`);
-    lines.push(`DTSTART;TZID=Asia/Tokyo:${formatIcsLocalDateTime(item.startAt)}`);
-    lines.push(`DTEND;TZID=Asia/Tokyo:${formatIcsLocalDateTime(item.endAt)}`);
+    if(item.allDay){
+      lines.push(`DTSTART;VALUE=DATE:${item.startAt.slice(0,10).replace(/-/g,'')}`);
+      lines.push(`DTEND;VALUE=DATE:${item.endAt.slice(0,10).replace(/-/g,'')}`);
+    }else{
+      lines.push(`DTSTART;TZID=Asia/Tokyo:${formatIcsLocalDateTime(item.startAt)}`);
+      lines.push(`DTEND;TZID=Asia/Tokyo:${formatIcsLocalDateTime(item.endAt)}`);
+    }
     if (item.location) lines.push(`LOCATION:${escapeIcsText(item.location)}`);
     lines.push(`DESCRIPTION:${escapeIcsText(item.category)}`);
     lines.push('END:VEVENT');

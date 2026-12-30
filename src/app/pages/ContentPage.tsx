@@ -1,3 +1,7 @@
+import { DramaListPage } from '@/pages/drama/DramaPages';
+import { VideoSummary, RankingKind } from '@/pages/drama/VideoSummary';
+import { broadcastStatus } from '@/domain/drama';
+import type { Drama } from '@/domain/types';
 import { isExactDate, formatPartialDate } from '@/domain/partialDate';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
@@ -52,10 +56,13 @@ interface ContentPageProps {
   onAddNewExhibition: () => void;
 
   movies: Movie[];
+  dramas: Drama[];
   actors: Actor[];
   onOpenMovieDetail: (movieId: string) => void;
+  onOpenDramaDetail: (id:string)=>void;
   onOpenActorDetail: (actorId: string) => void;
   onAddNewMovie: () => void;
+  onOpenRanking: (kind:RankingKind)=>void;
   onUpdateMovies: (movies: Movie[]) => void;
 
   animes: Anime[];
@@ -70,12 +77,12 @@ interface ContentPageProps {
   onImport: (data: any) => void;
 }
 
-type LeafTab = 'attendance' | 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'actors' | 'animes' | 'gachas';
+type LeafTab = 'attendance' | 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'dramas' | 'videoSummary' | 'actors' | 'animes' | 'gachas';
 type TopTab = 'music' | 'exhibitions' | 'movies' | 'animes' | 'gachas';
 
 const getTopTab = (leaf: string): TopTab => {
   if (leaf === 'exhibitions') return 'exhibitions';
-  if (leaf === 'movies' || leaf === 'actors') return 'movies';
+  if (['movies','actors','dramas','videoSummary'].includes(leaf)) return 'movies';
   if (leaf === 'animes') return 'animes';
   if (leaf === 'gachas') return 'gachas';
   return 'music';
@@ -155,6 +162,8 @@ const SEARCH_CONTEXT_LABELS: Record<LeafTab, string> = {
   attendance: '参戦記録',
   exhibitions: '展覧',
   movies: '映画',
+  dramas: 'ドラマ',
+  videoSummary: '映像作品',
   actors: '出演者',
   animes: 'アニメ',
   gachas: 'ガチャ',
@@ -219,6 +228,7 @@ const buildSearchContext = (args: {
   artists: Artist[];
   exhibitions: Exhibition[];
   movies: Movie[];
+  dramas: Drama[];
   actors: Actor[];
   animes: Anime[];
   gachas: Gacha[];
@@ -226,6 +236,7 @@ const buildSearchContext = (args: {
   onOpenConcert: (artistId: string, tourId: string, concertId: string) => void;
   onOpenExhibitionDetail: (exhibitionId: string) => void;
   onOpenMovieDetail: (movieId: string) => void;
+  onOpenDramaDetail: (id:string)=>void;
   onOpenActorDetail: (actorId: string) => void;
   onOpenAnimeDetail: (animeId: string) => void;
   onOpenGachaDetail: (gachaId: string) => void;
@@ -355,6 +366,12 @@ const buildSearchContext = (args: {
     };
   }
 
+  if (args.leafTab === 'dramas') {
+    return {...base, results:args.dramas.map(d=>({id:d.id,type:'dramas',title:d.title,subtitle:joinText(d.platform,d.status,broadcastStatus(d)),meta:formatDisplayDate(d.startDate),imageUrl:d.posterUrl,fallbackIcon:'📺',keywords:makeKeywords(d.title,d.cast,d.extraFields,d.platform,d.status,d.memo,d.music,formatSearchDate(d.startDate)),onOpen:()=>args.onOpenDramaDetail(d.id)}))};
+  }
+  if (args.leafTab === 'videoSummary') {
+    return {...base,results:[...buildSearchContext({...args,leafTab:'movies'}).results,...buildSearchContext({...args,leafTab:'dramas'}).results]};
+  }
   if (args.leafTab === 'movies') {
     return {
       ...base,
@@ -399,15 +416,16 @@ const buildSearchContext = (args: {
       ...base,
       results: (args.actors || []).map((actor) => {
         const relatedMovies = (args.movies || []).filter((movie) => (movie.actors || []).some((name) => normalizeForSearch(name) === normalizeForSearch(actor.name)));
+        const relatedDramas=args.dramas.filter(d=>d.cast.some(c=>normalizeForSearch(c.name)===normalizeForSearch(actor.name)));
         return {
           id: actor.id,
           type: 'actors',
           title: actor.name || '出演者名未設定',
           subtitle: '出演者',
-          meta: relatedMovies.length ? `${relatedMovies.length}件の映画` : '映画情報なし',
+          meta: relatedMovies.length+relatedDramas.length ? `${relatedMovies.length+relatedDramas.length}作品` : '出演作品なし',
           imageUrl: actor.avatar,
           fallbackIcon: '👤',
-          keywords: makeKeywords(actor.name, relatedMovies.map((movie) => [movie.title, movie.directors, movie.genres, formatSearchDate(movie.releaseDate)])),
+          keywords: makeKeywords(actor.name, relatedDramas.map(d=>d.title), relatedMovies.map((movie) => [movie.title, movie.directors, movie.genres, formatSearchDate(movie.releaseDate)])),
           onOpen: () => args.onOpenActorDetail(actor.id),
         };
       }),
@@ -509,7 +527,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const [isArtistToolsOpen, setIsArtistToolsOpen] = useState(false);
   const [isConcertToolsOpen, setIsConcertToolsOpen] = useState(false);
   const [isExhibitionToolsOpen, setIsExhibitionToolsOpen] = useState(false);
-  const [isMovieToolsOpen, setIsMovieToolsOpen] = useState(false);
+  const [isVideoToolsOpen, setIsVideoToolsOpen] = useState(false);
   const [isAnimeToolsOpen, setIsAnimeToolsOpen] = useState(false);
   const [isGachaToolsOpen, setIsGachaToolsOpen] = useState(false);
 
@@ -518,14 +536,14 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const secondaryGap = isCompact ? 16 : 9;
   const contentReservedHeight = topNavHeight + secondaryGap + 26;
 
-  const leafTab = (['artists', 'concerts', 'attendance', 'exhibitions', 'movies', 'actors', 'animes', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
+  const leafTab = (['artists', 'concerts', 'attendance', 'exhibitions', 'movies', 'dramas', 'videoSummary', 'actors', 'animes', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
   const topTab = getTopTab(leafTab);
 
   const closeAllMenus = () => {
     setIsArtistToolsOpen(false);
     setIsConcertToolsOpen(false);
     setIsExhibitionToolsOpen(false);
-    setIsMovieToolsOpen(false);
+    setIsVideoToolsOpen(false);
     setIsAnimeToolsOpen(false);
     setIsGachaToolsOpen(false);
   };
@@ -535,25 +553,25 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
       setIsArtistToolsOpen(v => !v);
       setIsConcertToolsOpen(false);
       setIsExhibitionToolsOpen(false);
-      setIsMovieToolsOpen(false);
+      setIsVideoToolsOpen(false);
       setIsAnimeToolsOpen(false);
       setIsGachaToolsOpen(false);
     } else if (leafTab === 'concerts') {
       setIsConcertToolsOpen(v => !v);
       setIsArtistToolsOpen(false);
       setIsExhibitionToolsOpen(false);
-      setIsMovieToolsOpen(false);
+      setIsVideoToolsOpen(false);
       setIsAnimeToolsOpen(false);
       setIsGachaToolsOpen(false);
     } else if (leafTab === 'exhibitions') {
       setIsExhibitionToolsOpen(v => !v);
       setIsArtistToolsOpen(false);
       setIsConcertToolsOpen(false);
-      setIsMovieToolsOpen(false);
+      setIsVideoToolsOpen(false);
       setIsAnimeToolsOpen(false);
       setIsGachaToolsOpen(false);
-    } else if (leafTab === 'movies' || leafTab === 'actors') {
-      setIsMovieToolsOpen(v => !v);
+    } else if (['movies','actors','dramas','videoSummary'].includes(leafTab)) {
+      setIsVideoToolsOpen(v => !v);
       setIsArtistToolsOpen(false);
       setIsConcertToolsOpen(false);
       setIsExhibitionToolsOpen(false);
@@ -564,14 +582,14 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
       setIsArtistToolsOpen(false);
       setIsConcertToolsOpen(false);
       setIsExhibitionToolsOpen(false);
-      setIsMovieToolsOpen(false);
+      setIsVideoToolsOpen(false);
       setIsGachaToolsOpen(false);
     } else if (leafTab === 'gachas') {
       setIsGachaToolsOpen(v => !v);
       setIsArtistToolsOpen(false);
       setIsConcertToolsOpen(false);
       setIsExhibitionToolsOpen(false);
-      setIsMovieToolsOpen(false);
+      setIsVideoToolsOpen(false);
       setIsAnimeToolsOpen(false);
     }
   };
@@ -613,7 +631,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const tabs = [
     { key: 'music', label: '音楽' },
     { key: 'exhibitions', label: '展覧' },
-    { key: 'movies', label: '映画' },
+    { key: 'movies', label: '映像' },
     { key: 'animes', label: 'アニメ' },
     { key: 'gachas', label: 'ガチャ' },
   ];
@@ -636,6 +654,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
     artists: props.artists,
     exhibitions: props.exhibitions,
     movies: props.movies,
+    dramas: props.dramas,
+    onOpenDramaDetail: props.onOpenDramaDetail,
     actors: leafTab === 'actors' ? followedActors : props.actors,
     animes: props.animes,
     gachas: props.gachas,
@@ -651,6 +671,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
     props.artists,
     props.exhibitions,
     props.movies,
+    props.dramas,
+    props.onOpenDramaDetail,
     props.actors,
     props.animes,
     props.gachas,
@@ -721,7 +743,11 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
     <div style={secondaryTabsStyle}>
       <SegmentButton active={leafTab === 'movies'} onClick={() => { closeAllMenus(); props.onTabChange('movies'); }}>映画</SegmentButton>
       <SecondaryDivider />
+      <SegmentButton active={leafTab === 'dramas'} onClick={() => { closeAllMenus(); props.onTabChange('dramas'); }}>ドラマ</SegmentButton>
+      <SecondaryDivider />
       <SegmentButton active={leafTab === 'actors'} onClick={() => { closeAllMenus(); props.onTabChange('actors'); }}>出演者</SegmentButton>
+      <SecondaryDivider />
+      <SegmentButton active={leafTab === 'videoSummary'} onClick={() => { closeAllMenus(); props.onTabChange('videoSummary'); }}>まとめ</SegmentButton>
     </div>
   ) : null;
 
@@ -815,11 +841,25 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             onOpenDetail={props.onOpenMovieDetail}
             onExport={props.onExport}
             onImport={props.onImportData}
-            isMenuOpenExternally={isMovieToolsOpen}
-            onMenuClose={() => setIsMovieToolsOpen(false)}
+            isMenuOpenExternally={isVideoToolsOpen}
+            onMenuClose={() => setIsVideoToolsOpen(false)}
             hideHeader={true}
           />
         )}
+        {leafTab === 'dramas' && (
+          <DramaListPage
+            dramas={props.dramas}
+            onOpen={props.onOpenDramaDetail}
+            onExport={props.onExport}
+            onImport={props.onImportData}
+            isMenuOpenExternally={isVideoToolsOpen}
+            onMenuClose={() => setIsVideoToolsOpen(false)}
+          />
+        )}
+        {leafTab === 'videoSummary' && <>
+          <MoviesPage movies={props.movies} onOpenDetail={props.onOpenMovieDetail} onExport={props.onExport} onImport={props.onImportData} isMenuOpenExternally={isVideoToolsOpen} onMenuClose={()=>setIsVideoToolsOpen(false)} hideHeader menuOnly/>
+          <VideoSummary movies={props.movies} dramas={props.dramas} onRank={props.onOpenRanking}/>
+        </>}
         {leafTab === 'actors' && (
           <>
             <MoviesPage
@@ -827,13 +867,14 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
               onOpenDetail={props.onOpenMovieDetail}
               onExport={props.onExport}
               onImport={props.onImportData}
-              isMenuOpenExternally={isMovieToolsOpen}
-              onMenuClose={() => setIsMovieToolsOpen(false)}
+              isMenuOpenExternally={isVideoToolsOpen}
+              onMenuClose={() => setIsVideoToolsOpen(false)}
               hideHeader={true}
               menuOnly={true}
             />
             <ActorListPage
               actors={followedActors}
+              dramas={props.dramas}
               movies={props.movies}
               onOpenActor={props.onOpenActorDetail}
             />

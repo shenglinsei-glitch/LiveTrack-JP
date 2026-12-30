@@ -27,6 +27,7 @@ export type CalendarEventType =
   | '申込締切'
   | '展覧'
   | '映画'
+  | 'ドラマ'
   | 'アニメ'
   | 'ガチャ';
 
@@ -40,6 +41,8 @@ export interface CalendarEvent {
   title: string;          // Artist Name + Tour Name
   status: string;
   movieId?: string;
+  dramaId?: string;
+  eventLabel?: string;
   exhibitionId?: string;
   animeId?: string;
   seasonId?: string;
@@ -458,12 +461,12 @@ export interface ConcertListFilters {
 
 export type StatusItem = {
   id: string;
-  type: 'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha';
+  type: 'concert' | 'exhibition' | 'movie' | 'drama' | 'anime' | 'gacha';
   parentId: string;
   title: string;
   date: string;
   status: string;
-  actionType: 'lottery' | 'result' | 'ticket' | 'exhibition_start' | 'exhibition_end' | 'movie' | 'anime_update' | 'gacha';
+  actionType: 'lottery' | 'result' | 'ticket' | 'exhibition_start' | 'exhibition_end' | 'movie' | 'drama' | 'anime_update' | 'gacha';
   displayStatus: string;
   raw: any;
 };
@@ -483,6 +486,8 @@ export type PageId =
   | 'ARTIST_EDITOR'
   | 'CONCERT_EDITOR'
   | 'MOVIE_DETAIL'
+  | 'DRAMA_DETAIL'
+  | 'VIDEO_RANKING'
   | 'ACTOR_DETAIL'
   | 'ANIME_DETAIL'
   | 'ANIME_EDITOR'
@@ -503,3 +508,28 @@ export interface TagMasters {
 }
 
 export type TagMasterKey = keyof TagMasters;
+
+// Dramas have no ticket or lottery fields; broadcast and watch state are independent.
+export type DramaStatus = '視聴予定' | '視聴中' | '視聴済み' | '見送り';
+export type DramaRelation = { kind: 'movie' | 'drama' | 'anime'; id: string };
+export interface Drama {
+  id: string;
+  title: string;
+  posterUrl: string;
+  startDate?: string;
+  endDate?: string;
+  platform?: string;
+  totalEpisodes?: number;
+  websiteUrl?: string;
+  status: DramaStatus;
+  watchStart?: string;
+  watchEnd?: string;
+  cast: { name: string; role?: string }[];
+  extraFields: { id: string; label: string; value: string }[];
+  music: MusicInfo[];
+  relations: DramaRelation[];
+  memo?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface VideoRankings { movies: string[]; dramas: string[]; overall: { kind: 'movie' | 'drama'; id: string }[] }

@@ -1,3 +1,5 @@
+import { dramaEvents } from '@/domain/drama';
+import type {Drama} from '@/domain/types';
 import { exactDateKey, isExactDate } from '@/domain/partialDate';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { PageShell } from '@/components/common/PageShell';
@@ -19,11 +21,14 @@ interface HomePageProps {
   artists: Artist[];
   exhibitions: Exhibition[];
   movies: Movie[];
+  dramas: Drama[];
+  onOpenDrama:(id:string)=>void;
   animes: Anime[];
   gachas: Gacha[];
   onNavigateToMusic: () => void;
   onNavigateToExhibitions: () => void;
   onNavigateToMovies: () => void;
+  onNavigateToDramas: () => void;
   onNavigateToAnime: () => void;
   onNavigateToGacha: () => void;
   onOpenConcert?: (artistId: string, tourId: string, concertId: string) => void;
@@ -38,13 +43,14 @@ interface HomePageProps {
 }
 
 type CountdownTarget = {
-  type: 'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha';
+  type: 'concert' | 'exhibition' | 'movie' | 'drama' | 'anime' | 'gacha';
   id: string;
   artistId?: string;
   tourId?: string;
   concertId?: string;
   exhibitionId?: string;
   movieId?: string;
+  dramaId?: string;
   animeId?: string;
   gachaId?: string;
   title: string;
@@ -134,6 +140,7 @@ const getAnimeDisplayStatus = (anime: Anime, season?: Season): AnimeStatus => {
 };
 
 const getTodayEventDotColor = (event: TodayEvent): string => {
+  if (event.type === 'drama') return getAnimeDotColor(event.status || '視聴予定');
   if (event.type === 'anime') return getAnimeDotColor(String(event.status || '放送前'));
   if (event.type === 'movie') return getMovieDotColor(String(event.status || '未上映'));
   if (event.type === 'exhibition') return getExhibitionStatusTone(String(event.status || 'NONE')).color;
@@ -216,6 +223,7 @@ const buildAnimeScheduleEvents = (animes: Anime[], onlyTodayKey?: string): Today
   return events;
 };
 
+const getDramaHomeEvents = (dramas: Drama[], today?: string): TodayEvent[] => dramaEvents(dramas).filter(e=>e.status!=='見送り' && (today ? e.date===today : e.status!=='視聴済み'&&isTodayOrFutureDate(e.date))).map(e=>({type:'drama',id:e.id,dramaId:e.dramaId,title:e.title,subtitle:e.label,date:e.date,imageUrl:e.posterUrl,eventLabel:e.label,status:e.status}));
 const getFutureAnimeCountdownEvents = (animes: Anime[]): CountdownTarget[] => {
   const today = dayjs().startOf('day');
   return buildAnimeScheduleEvents(animes)
@@ -260,11 +268,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   artists,
   exhibitions,
   movies,
+  dramas, onOpenDrama,
   animes,
   gachas,
   onNavigateToMusic,
   onNavigateToExhibitions,
   onNavigateToMovies,
+  onNavigateToDramas,
   onNavigateToAnime,
   onNavigateToGacha,
   onOpenConcert,
@@ -280,7 +290,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isEditCountdownOpen, setIsEditCountdownOpen] = useState(false);
   const [countdownStep, setCountdownStep] = useState<'type' | 'select'>('type');
-  const [selectedType, setSelectedType] = useState<'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha' | null>(null);
+  const [selectedType, setSelectedType] = useState<'concert' | 'exhibition' | 'movie' | 'drama' | 'anime' | 'gacha' | null>(null);
   const [countdownTarget, setCountdownTarget] = useState<CountdownTarget | null>(() =>
     safeGet<CountdownTarget | null>(COUNTDOWN_KEY, null)
   );
@@ -372,11 +382,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
     });
 
+    events.push(...getDramaHomeEvents(dramas));
     events.push(...getFutureAnimeCountdownEvents(animes));
     events.push(...getFutureGachaCountdownEvents(gachas));
 
     return events.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
-  }, [artists, exhibitions, movies, animes, gachas]);
+  }, [artists, exhibitions, movies, animes, gachas, dramas]);
 
   // 自动设置最近的事件作为倒计时目标，并过滤掉已过期的事件
   useEffect(() => {
@@ -556,6 +567,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     // アニメ：放送開始日、放送終了日、毎週更新日
     events.push(...buildAnimeScheduleEvents(animes, today));
+    events.push(...getDramaHomeEvents(dramas,today));
 
     // ガチャ：発売日、抽選予定日
     gachas.forEach(gacha => {
@@ -569,7 +581,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     });
 
     return events.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf()).slice(0, 3);
-  }, [artists, exhibitions, movies, animes, gachas]);
+  }, [artists, exhibitions, movies, animes, gachas, dramas]);
 
   const getDaysUntil = (date: string) => {
     return dayjs(toDateKey(date)).diff(dayjs().startOf('day'), 'day');
@@ -583,6 +595,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       onOpenExhibition(countdownTarget.exhibitionId!);
     } else if (countdownTarget.type === 'movie' && onOpenMovie) {
       onOpenMovie(countdownTarget.movieId!);
+    } else if (countdownTarget.type === 'drama') {
+      onOpenDrama(countdownTarget.dramaId!);
     } else if (countdownTarget.type === 'anime' && onOpenAnime) {
       onOpenAnime(countdownTarget.animeId!);
     } else if (countdownTarget.type === 'gacha' && onOpenGacha) {
@@ -597,6 +611,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       onOpenExhibition(event.exhibitionId!);
     } else if (event.type === 'movie' && onOpenMovie) {
       onOpenMovie(event.movieId!);
+    } else if (event.type === 'drama') {
+      onOpenDrama(event.dramaId!);
     } else if (event.type === 'anime' && onOpenAnime) {
       onOpenAnime(event.animeId!);
     } else if (event.type === 'gacha' && onOpenGacha) {
@@ -688,6 +704,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       });
     }
 
+    if (selectedType === 'drama' || !selectedType) events.push(...getDramaHomeEvents(dramas));
     if (selectedType === 'anime' || !selectedType) {
       events.push(...getFutureAnimeCountdownEvents(animes));
     }
@@ -697,7 +714,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
 
     return events.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
-  }, [artists, exhibitions, movies, animes, gachas, selectedType]);
+  }, [artists, exhibitions, movies, animes, gachas, dramas, selectedType]);
 
   // 获取最近未来公演用于入口卡片
   const latestConcert = useMemo(() => {
@@ -748,6 +765,15 @@ export const HomePage: React.FC<HomePageProps> = ({
     });
     return scored.sort((a, b) => a.group - b.group || (a.group === 0 ? a.time - b.time : b.time - a.time))[0]?.item || movies[0];
   }, [movies]);
+
+  const latestDrama = useMemo(() => {
+    const upcoming = getDramaHomeEvents(dramas)
+      .filter(event => event.imageUrl)
+      .sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf())[0];
+    if (upcoming?.dramaId) return dramas.find(drama => drama.id === upcoming.dramaId);
+    return [...dramas].filter(drama => drama.posterUrl)
+      .sort((a, b) => dayjs(b.updatedAt || b.createdAt).valueOf() - dayjs(a.updatedAt || a.createdAt).valueOf())[0];
+  }, [dramas]);
 
   const latestAnime = useMemo(() => {
     const today = dayjs().startOf('day');
@@ -1037,6 +1063,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           />
 
           <HomeEntryCard
+            title="ドラマ"
+            subtitle={`${dramas.length}本`}
+            imageUrl={latestDrama?.posterUrl}
+            onClick={onNavigateToDramas}
+            fallback={<HomeEntryFallback icon={<span style={{ fontSize: 46 }}>📺</span>} />}
+          />
+
+          <HomeEntryCard
             title="アニメ"
             subtitle={`${animes.length}本`}
             imageUrl={latestAnimeImageUrl}
@@ -1197,6 +1231,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <MenuButton label="公演" onClick={() => { setSelectedType('concert'); setCountdownStep('select'); }} />
                   <MenuButton label="展覧" onClick={() => { setSelectedType('exhibition'); setCountdownStep('select'); }} />
                   <MenuButton label="映画" onClick={() => { setSelectedType('movie'); setCountdownStep('select'); }} />
+                  <MenuButton label="ドラマ" onClick={() => { setSelectedType('drama'); setCountdownStep('select'); }} />
                   <MenuButton label="アニメ" onClick={() => { setSelectedType('anime'); setCountdownStep('select'); }} />
                   <MenuButton label="ガチャ" onClick={() => { setSelectedType('gacha'); setCountdownStep('select'); }} />
                 </div>

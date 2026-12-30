@@ -1,3 +1,4 @@
+import { RelatedDramasSection } from '@/pages/drama/RelatedDramasSection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Anime, Movie, Season } from '@/domain/types';
 import { theme } from '@/components/common/theme';
@@ -445,6 +446,7 @@ export const AnimeDetailPage: React.FC<AnimeDetailPageProps> = ({ anime, movies 
   return (
     <DetailPageLayout backgroundUrl={(isEditMode ? draft.posterUrl : anime.posterUrl) || undefined}>
       {isEditMode ? renderEditMode() : renderReadMode()}
+      {!isEditMode && <RelatedDramasSection kind="anime" id={anime.id}/> }
       <UnsavedChangesDialog
         open={backGuard.isDialogOpen}
         onSaveAndBack={backGuard.saveAndBack}

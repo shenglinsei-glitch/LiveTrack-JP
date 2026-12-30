@@ -1,3 +1,7 @@
+import { DramaDetailPage } from '@/pages/drama/DramaPages';
+import { VideoRankingPage, RankingKind } from '@/pages/drama/VideoSummary';
+import { newDrama, normalizeDrama, emptyRankings, reconcileRankings } from '@/domain/drama';
+import type { Drama, VideoRankings } from '@/domain/types';
 import { AttendanceFilters, EMPTY_ATTENDANCE_FILTERS, mergeVenueNames, venueCandidates, venueKey, venueName } from '@/domain/attendance';
 import { MusicContext } from '@/components/music/MusicContext';
 import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
@@ -42,6 +46,9 @@ type NavContext = {
   concertId?: string;
   exhibitionId?: string;
   movieId?: string;
+  dramaId?: string;
+  dramaDraft?: Drama;
+  rankingKind?: RankingKind;
   actorId?: string;
   animeId?: string;
   gachaId?: string;
@@ -56,6 +63,8 @@ const STORAGE_KEYS = {
   ARTISTS: 'livetrack_jp_artists',
   EXHIBITIONS: 'livetrack_jp_exhibitions',
   MOVIES: 'livetrack_jp_movies',
+  DRAMAS: 'livetrack_jp_dramas',
+  VIDEO_RANKINGS: 'livetrack_jp_video_rankings',
   ACTORS: 'livetrack_jp_actors',
   ANIMES: 'livetrack_jp_animes',
   GACHAS: 'livetrack_jp_gachas',
@@ -130,6 +139,19 @@ export default function App() {
     return (raw || []).map(normalizeMovieData);
   });
 
+  const [dramas, setDramas] = useState<Drama[]>(() => {
+    const raw = safeGet<unknown>(STORAGE_KEYS.DRAMAS, []);
+    return Array.isArray(raw) ? raw.map(normalizeDrama) : [];
+  });
+  const [rankingState, setRankingState] = useState<VideoRankings>(() => safeGet(STORAGE_KEYS.VIDEO_RANKINGS, emptyRankings()));
+  const videoRankings = useMemo(() => reconcileRankings(rankingState, movies, dramas), [rankingState, movies, dramas]);
+  useEffect(() => {
+    safeSave(STORAGE_KEYS.DRAMAS, dramas);
+  }, [dramas]);
+  useEffect(() => {
+    safeSave(STORAGE_KEYS.VIDEO_RANKINGS, videoRankings);
+    if (JSON.stringify(rankingState) !== JSON.stringify(videoRankings)) setRankingState(videoRankings);
+  }, [videoRankings, rankingState]);
   const [actors, setActors] = useState<Actor[]>(() => {
     const raw = safeGet<any[]>(STORAGE_KEYS.ACTORS, []);
     return (raw || []).map(normalizeActorData);
@@ -198,12 +220,12 @@ export default function App() {
   // This stays silent when Push is not configured/registered.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      syncScheduledPushReminders(artists, movies, exhibitions, getFormalNotificationSettings()).catch((error) => {
+      syncScheduledPushReminders(artists, movies, exhibitions, getFormalNotificationSettings(), dramas).catch((error) => {
         console.warn('Notification reminder sync failed:', error);
       });
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [artists, movies, exhibitions]);
+  }, [artists, movies, exhibitions, dramas]);
 
   useEffect(() => {
     // One-time migration on startup to move images to IndexedDB
@@ -256,7 +278,7 @@ export default function App() {
   // Unified Export Logic
   const handleExportAll = async () => {
     try {
-      const fullData = { ...(await prepareFullDataForExport(artists, exhibitions, movies)), actors, animes, gachas, tagMasters };
+      const fullData = { ...(await prepareFullDataForExport(artists, exhibitions, movies)), actors, animes, gachas, tagMasters, dramas, videoRankings };
       const dataStr = JSON.stringify(fullData, null, 2);
       const blob = new Blob([dataStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -302,8 +324,11 @@ export default function App() {
       ? importedData.tagMasters
       : null;
 
+    const dramasRaw = Array.isArray(importedData?.dramas) ? importedData.dramas : null;
+    const rankingsRaw = importedData?.videoRankings;
+
     // Guard: if payload shape is not recognized, do nothing but surface a clear message.
-    if (!artistsRaw && !exhibitionsRaw && !moviesRaw && !actorsRaw && !animesRaw && !gachasRaw && !tagMastersRaw) {
+    if (!artistsRaw && !exhibitionsRaw && !moviesRaw && !actorsRaw && !animesRaw && !gachasRaw && !tagMastersRaw && !dramasRaw && !rankingsRaw) {
       window.alert('読み込みに失敗しました。データ形式が正しくありません。');
       return;
     }
@@ -315,7 +340,7 @@ export default function App() {
     const actorCount = Array.isArray(actorsRaw) ? actorsRaw.length : 0;
     const animeCount = Array.isArray(animesRaw) ? animesRaw.length : 0;
     const gachaCount = Array.isArray(gachasRaw) ? gachasRaw.length : 0;
-    if (artistCount === 0 && exhibitionCount === 0 && movieCount === 0 && actorCount === 0 && animeCount === 0 && gachaCount === 0) {
+    if (artistCount === 0 && exhibitionCount === 0 && movieCount === 0 && actorCount === 0 && animeCount === 0 && gachaCount === 0 && !dramasRaw?.length) {
       const ok = window.confirm('このバックアップにはデータがありません。\nこのまま上書き読み込みしますか？');
       if (!ok) return;
     }
@@ -323,6 +348,9 @@ export default function App() {
     if (artistsRaw) setArtists((artistsRaw || []).map(normalizeArtistData));
     if (exhibitionsRaw) setExhibitions((exhibitionsRaw || []).map(normalizeExhibitionData));
     if (moviesRaw) setMovies((moviesRaw || []).map(normalizeMovieData));
+    if (dramasRaw) setDramas(dramasRaw.map(normalizeDrama));
+    if (rankingsRaw && typeof rankingsRaw === "object") setRankingState(rankingsRaw);
+    // Old backups have no ranking field: retain the relative order of still-existing IDs; reconciliation appends new IDs.
     if (actorsRaw) setActors((actorsRaw || []).map(normalizeActorData));
     if (animesRaw) setAnimes((animesRaw || []).map(normalizeAnimeData));
     if (gachasRaw) setGachas((gachasRaw || []).map(normalizeGachaData));
@@ -366,6 +394,13 @@ export default function App() {
 
   const navigateToExhibitionDetail = (exhibitionId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'EXHIBITION_DETAIL', exhibitionId, edit, isNew });
   const navigateToMovieDetail = (movieId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'MOVIE_DETAIL', movieId, edit, isNew, from: 'CONTENT' });
+  const navigateToDramaDetail = (dramaId: string) => setNav({path:'DRAMA_DETAIL', dramaId, returnTo:nav});
+  const addNewDrama = () => {
+    const dramaDraft = newDrama();
+    setContentActiveTab('dramas');
+    setNav({path:'DRAMA_DETAIL',dramaId:dramaDraft.id,dramaDraft,edit:true,isNew:true,returnTo:{path:'CONTENT'}});
+  };
+  const updateDrama = (id:string, patch:Partial<Drama>) => setDramas(prev=>prev.map(d=>d.id===id?normalizeDrama({...d,...patch,updatedAt:new Date().toISOString()}):d));
   const navigateToActorDetail = (actorId: string) => setNav({ path: 'ACTOR_DETAIL', actorId, from: 'CONTENT' });
   const navigateToAnimeDetail = (animeId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'ANIME_DETAIL', animeId: animeId, edit, isNew, from: 'CONTENT' });
   const navigateToGachaDetail = (gachaId: string, edit?: boolean, isNew?: boolean) => setNav({ path: 'GACHA_DETAIL', gachaId, edit, isNew, from: 'CONTENT' });
@@ -392,6 +427,7 @@ export default function App() {
     const normalized = normalizeActorData({ ...updated, updatedAt: new Date().toISOString() });
     setActors(prev => prev.map(a => a.id === updated.id ? normalized : a));
     if (oldActor && normalizeActorName(oldActor.name) !== normalizeActorName(normalized.name)) {
+      setDramas(prev => prev.map(d => ({ ...d, cast: d.cast.map(c => normalizeActorName(c.name) === normalizeActorName(oldActor.name) ? { ...c, name: normalized.name } : c) })));
       setMovies(prev => prev.map(movie => ({
         ...movie,
         actors: (movie.actors || []).map(name => normalizeActorName(name) === normalizeActorName(oldActor.name) ? normalized.name : name),
@@ -585,6 +621,8 @@ export default function App() {
       addNewExhibition();
     } else if (contentActiveTab === 'movies' || contentActiveTab === 'actors') {
       addNewMovie();
+    } else if (contentActiveTab === 'dramas') {
+      addNewDrama();
     } else if (contentActiveTab === 'animes') {
       addNewAnime();
     } else if (contentActiveTab === 'gachas') {
@@ -597,6 +635,7 @@ export default function App() {
       case 'HOME':
         return (
           <HomePage
+            dramas={dramas}
             artists={artists}
             exhibitions={exhibitions}
             movies={movies}
@@ -611,8 +650,12 @@ export default function App() {
               setContentActiveTab('exhibitions');
             }}
             onNavigateToMovies={() => {
+              if(nav.returnTo?.path==='VIDEO_RANKING')setNav(nav.returnTo);
+              else {setNav({ path: 'CONTENT' });setContentActiveTab('movies');}
+            }}
+            onNavigateToDramas={() => {
               setNav({ path: 'CONTENT' });
-              setContentActiveTab('movies');
+              setContentActiveTab('dramas');
             }}
             onNavigateToAnime={() => {
               setNav({ path: 'CONTENT' });
@@ -624,6 +667,7 @@ export default function App() {
             }}
             onOpenConcert={(aid, tid, cid) => navigateToConcertHome(aid, tid, cid, 'HOME')}
             onOpenExhibition={(id) => navigateToExhibitionDetail(id)}
+            onOpenDrama={navigateToDramaDetail}
             onOpenMovie={(id) => navigateToMovieDetail(id)}
             onOpenAnime={(id) => navigateToAnimeDetail(id)}
             onExport={handleExportAll}
@@ -635,6 +679,7 @@ export default function App() {
       case 'CONTENT':
         return (
           <ContentPage
+            dramas={dramas}
             activeTab={contentActiveTab}
             onTabChange={setContentActiveTab}
             attendanceFilters={attendanceFilters}
@@ -669,6 +714,8 @@ export default function App() {
             onOpenActorDetail={navigateToActorDetail}
             onOpenMovieDetail={navigateToMovieDetail}
             onAddNewMovie={addNewMovie}
+            onOpenDramaDetail={navigateToDramaDetail}
+            onOpenRanking={(rankingKind) => setNav({path:"VIDEO_RANKING",rankingKind})}
             onUpdateMovies={setMovies}
             animes={animes}
             onOpenAnimeDetail={navigateToAnimeDetail}
@@ -683,6 +730,7 @@ export default function App() {
       case 'STATUS':
         return (
           <StatusPage
+            dramas={dramas}
             artists={artists}
             exhibitions={exhibitions}
             movies={movies}
@@ -697,6 +745,8 @@ export default function App() {
               setExhibitions(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
             }}
             onOpenMovieDetail={navigateToMovieDetail}
+            onOpenDramaDetail={navigateToDramaDetail}
+            onUpdateDramaStatus={updateDrama}
             onUpdateMovieStatus={(id, updates) => {
               setMovies(prev => prev.map(m => m.id === id ? normalizeMovieData({ ...m, ...updates, updatedAt: new Date().toISOString() }) : m));
             }}
@@ -747,6 +797,7 @@ export default function App() {
             }}
             onDeleteMovie={(id) => {
               setMovies(prev => prev.filter(m => m.id !== id));
+              setDramas(prev=>prev.map(d=>({...d,relations:d.relations.filter(r=>!(r.kind==='movie'&&r.id===id))})));
               setNav({ path: 'CONTENT' });
               setContentActiveTab('movies');
             }}
@@ -766,15 +817,33 @@ export default function App() {
         );
       }
 
+      case 'DRAMA_DETAIL': {
+        const drama = dramas.find(d=>d.id===nav.dramaId) || nav.dramaDraft;
+        if (!drama) return null;
+        const back=()=>{if(nav.returnTo)setNav(nav.returnTo);else{setContentActiveTab('dramas');setNav({path:'CONTENT'});}};
+        return <DramaDetailPage key={drama.id} drama={drama} initialEdit={!!nav.edit} isNew={!!nav.isNew} actors={actors} movies={movies} dramas={dramas} animes={animes}
+          onBack={back} onSave={d=>{setDramas(prev=>prev.some(x=>x.id===d.id)?prev.map(x=>x.id===d.id?d:x):[...prev,d]);setNav(prev=>({...prev,isNew:false,dramaDraft:undefined,edit:false}));}}
+          onDelete={()=>{setDramas(prev=>prev.filter(d=>d.id!==drama.id).map(d=>({...d,relations:d.relations.filter(r=>!(r.kind==='drama'&&r.id===drama.id))})));back();}}
+          onFollow={followActorByName} onActor={actorId=>setNav({path:'ACTOR_DETAIL',actorId,returnTo:nav})}
+          onWork={(kind,id)=>setNav(kind==='movie'?{path:'MOVIE_DETAIL',movieId:id,returnTo:nav}:kind==='anime'?{path:'ANIME_DETAIL',animeId:id,returnTo:nav}:{path:'DRAMA_DETAIL',dramaId:id,returnTo:nav})}/>;
+      }
+      case 'VIDEO_RANKING': {
+        const kind=nav.rankingKind || 'movies';
+        return <VideoRankingPage key={kind} kind={kind} items={kind==='movies'?movies:dramas} ids={videoRankings[kind]}
+          onRank={ids=>setRankingState({...videoRankings,[kind]:ids})} onBack={()=>{setContentActiveTab('videoSummary');setNav({path:'CONTENT'});}}
+          onOpen={id=>setNav(kind==='movies'?{path:'MOVIE_DETAIL',movieId:id,returnTo:nav}:{path:'DRAMA_DETAIL',dramaId:id,returnTo:nav})}/>;
+      }
       case 'ACTOR_DETAIL': {
         const actor = actors.find(a => a.id === nav.actorId);
         if (!actor) return null;
         return (
           <ActorDetailPage
+            dramas={dramas}
             actor={actor}
             movies={movies}
-            onBack={() => { setContentActiveTab('actors'); setNav({ path: 'CONTENT' }); }}
-            onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ACTOR_DETAIL', fromActorId: actor.id })}
+            onBack={() => { if(nav.returnTo) setNav(nav.returnTo); else {setContentActiveTab('actors'); setNav({ path: 'CONTENT' });} }}
+            onOpenDramaDetail={navigateToDramaDetail}
+            onOpenMovieDetail={(movieId) => setNav({ path: 'MOVIE_DETAIL', movieId, from: 'ACTOR_DETAIL', fromActorId: actor.id, returnTo:nav })}
             onUpdateActor={updateActor}
             onUnfollowActor={unfollowActor}
           />
@@ -797,6 +866,7 @@ export default function App() {
             }}
             onDeleteAnime={(id) => {
               setAnimes(prev => prev.filter(a => a.id !== id));
+              setDramas(prev=>prev.map(d=>({...d,relations:d.relations.filter(r=>!(r.kind==='anime'&&r.id===id))})));
               setMovies(prev => prev.map(movie => movie.relatedAnimeId === id
                 ? normalizeMovieData({ ...movie, relatedAnimeId: '', animeRelationType: undefined, updatedAt: new Date().toISOString() })
                 : movie));
@@ -864,6 +934,7 @@ export default function App() {
       case 'NOTIFICATION_SETTINGS':
         return (
           <NotificationSettingsPage
+            dramas={dramas}
             onBack={() => setNav({ path: 'HOME' })}
             artists={artists}
             movies={movies}
@@ -874,6 +945,7 @@ export default function App() {
       case 'CALENDAR':
         return (
           <CalendarPage
+            dramas={dramas}
             artists={artists}
             exhibitions={exhibitions}
             movies={movies}
@@ -882,6 +954,7 @@ export default function App() {
             onOpenArtist={(id) => navigateToArtistDetail(id, 'CALENDAR')}
             onOpenConcert={(aid, tid, cid) => navigateToConcertHome(aid, tid, cid, 'CALENDAR')}
             onOpenExhibition={(id) => navigateToExhibitionDetail(id)}
+            onOpenDrama={navigateToDramaDetail}
             onOpenMovie={(id) => navigateToMovieDetail(id)}
             onOpenAnime={(id) => navigateToAnimeDetail(id)}
             onOpenGacha={(id) => navigateToGachaDetail(id)}
@@ -953,6 +1026,7 @@ export default function App() {
             const name = artists.find(a => a.id === id)?.name;
             setArtists(p => p.filter(a => a.id !== id));
             setMovies(p => p.map(m => ({ ...m, music: unlinkArtistMusic(m.music, id, name) })));
+            setDramas(p => p.map(d => ({...d,music:unlinkArtistMusic(d.music,id,name)||[]})));
             setAnimes(p => p.map(a => ({ ...a, openingSongs: unlinkArtistMusic(a.openingSongs, id, name), endingSongs: unlinkArtistMusic(a.endingSongs, id, name), seasons: a.seasons?.map(season => ({ ...season, openingSongs: unlinkArtistMusic(season.openingSongs, id, name), endingSongs: unlinkArtistMusic(season.endingSongs, id, name) })) })));
             navigateToArtistList();
           }}
@@ -984,13 +1058,13 @@ export default function App() {
       <Layout
         currentPath={nav.path}
         onNavigate={p => setNav({ path: p })}
-        onPlusClick={nav.path === 'HOME' || (nav.path === 'CONTENT' && contentActiveTab !== 'attendance') ? handlePlusClick : undefined}
+        onPlusClick={nav.path === 'HOME' || (nav.path === 'CONTENT' && !['attendance','videoSummary'].includes(contentActiveTab)) ? handlePlusClick : undefined}
         hasConcertAlert={hasGlobalConcertAlert}
       >
         <MusicContext.Provider value={{
-          artists, movies, animes,
+          artists, movies, dramas, animes,
           openArtist: artistId => setNav({ path: 'ARTIST_DETAIL', artistId, returnTo: nav }),
-          openWork: (kind, id) => setNav(kind === '映画' ? { path: 'MOVIE_DETAIL', movieId: id, returnTo: nav } : { path: 'ANIME_DETAIL', animeId: id, returnTo: nav }),
+          openWork: (kind, id) => setNav(kind === '映画' ? { path: 'MOVIE_DETAIL', movieId: id, returnTo: nav } : kind === 'ドラマ' ? {path:'DRAMA_DETAIL',dramaId:id,returnTo:nav} : { path: 'ANIME_DETAIL', animeId: id, returnTo: nav }),
           toggleFavorite: (artistId, title) => setArtists(prev => prev.map(a => a.id === artistId ? { ...a, favoriteSongs: toggleFavorite(a.favoriteSongs || [], title) } : a)),
           saveFavorites: (artistId, items) => setArtists(prev => prev.map(a => a.id === artistId ? { ...a, favoriteSongs: uniqueSongs(items) } : a)),
         }}>
@@ -1033,6 +1107,7 @@ export default function App() {
                 label="映画"
                 onClick={() => { addNewMovie(); setIsHomeAddMenuOpen(false); }}
               />
+              <MenuButton label="ドラマ" onClick={() => { addNewDrama(); setIsHomeAddMenuOpen(false); }} />
               <MenuButton
                 label="アニメ"
                 onClick={() => { addNewAnime(); setIsHomeAddMenuOpen(false); }}

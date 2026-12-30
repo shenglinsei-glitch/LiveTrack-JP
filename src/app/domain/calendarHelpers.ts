@@ -6,7 +6,7 @@ import { TEXT } from '@/components/common/constants';
 import { theme } from '@/components/common/theme';
 import { getAnimeStatusColor } from '@/utils/animeStatusHelpers';
 
-export type CalendarMode = 'all' | 'concert' | 'exhibition' | 'movie' | 'anime' | 'gacha';
+export type CalendarMode = 'all' | 'concert' | 'exhibition' | 'movie' | 'drama' | 'anime' | 'gacha';
 
 export const exhibitionPriorityMap: Record<ExhibitionStatus, number> = {
   PLANNED: 1,
@@ -24,6 +24,7 @@ export const typeColorMap: Record<CalendarEventType, string> = {
   [TEXT.CALENDAR.EVENT_SALE]: theme.colors.status['発売前'],
   展覧: theme.colors.primary,
   映画: '#8B5CF6',
+  ドラマ: theme.colors.primary,
   アニメ: theme.colors.primary,
   ガチャ: theme.colors.status['抽選中'],
 };
@@ -105,7 +106,7 @@ export const getGachaDotColor = (status: string): string => {
 export const getCalendarEventDotColor = (event: Pick<CalendarEvent, 'type' | 'status'>): string => {
   if (isNonParticipatingCalendarEvent(event)) return theme.colors.status['見送'];
   if (event.type === '映画') return getMovieDotColor(event.status);
-  if (event.type === 'アニメ') return getAnimeDotColor(event.status);
+  if (event.type === 'アニメ' || event.type === 'ドラマ') return getAnimeDotColor(event.status);
   if (event.type === '展覧') return getExhibitionDotColor(event.status);
   if (event.type === 'ガチャ') return getGachaDotColor(event.status);
   if (isConcertType(event.type)) return getConcertDotColor(event.status);
@@ -181,10 +182,11 @@ export const buildExhibitionMilestoneEvents = (
 
 export const getVisibleCalendarEventsForMode = (events: CalendarEvent[], mode: CalendarMode): CalendarEvent[] => {
   if (mode === 'all') return events;
+  if (mode === 'drama') return events.filter(ev=>ev.type==='ドラマ');
   if (mode === 'movie') return events.filter((ev) => ev.type === '映画');
   if (mode === 'anime') return events.filter((ev) => ev.type === 'アニメ');
   if (mode === 'gacha') return events.filter((ev) => ev.type === 'ガチャ');
-  if (mode === 'concert') return events.filter((ev) => ev.type !== '映画' && ev.type !== 'アニメ' && ev.type !== '展覧' && ev.type !== 'ガチャ');
+  if (mode === 'concert') return events.filter((ev) => ev.type !== '映画' && ev.type !== 'ドラマ' && ev.type !== 'アニメ' && ev.type !== '展覧' && ev.type !== 'ガチャ');
   return events.filter((ev) => ev.type === '展覧');
 };
 
@@ -237,7 +239,7 @@ export const getSelectedDayEvents = (
   exhibitions: Exhibition[]
 ) => {
   if (!selectedDateKey) return [] as Array<CalendarEvent | Exhibition>;
-  if (mode === 'concert' || mode === 'movie' || mode === 'anime' || mode === 'all' || mode === 'gacha') {
+  if (mode === 'concert' || mode === 'movie' || mode === 'drama' || mode === 'anime' || mode === 'all' || mode === 'gacha') {
     const list = getVisibleCalendarEventsForMode(musicEventMap.get(selectedDateKey) || [], mode);
     return [...list].sort((a, b) => {
       if (a.timeLabel && !b.timeLabel) return -1;

@@ -1,4 +1,4 @@
-import type { Anime, ConcertSetlistItem, Movie, MusicInfo, MusicType } from './types';
+import type { Anime, Drama, ConcertSetlistItem, Movie, MusicInfo, MusicType } from './types';
 
 export const MUSIC_TYPES: MusicType[] = ['主題歌', '挿入歌', 'OP', 'ED', 'その他'];
 export const songKey = (title: string) => title.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -40,12 +40,12 @@ export const appendSongLines = (items: ConcertSetlistItem[], text: string, repla
 
 export interface RelatedMusicWork {
   id: string;
-  kind: '映画' | 'アニメ';
+  kind: '映画' | 'ドラマ' | 'アニメ';
   title: string;
   posterUrl?: string;
   songs: { title: string; type: MusicType; season?: string }[];
 }
-export const getRelatedMusicWorks = (artistId: string, movies: Movie[], animes: Anime[]): RelatedMusicWork[] => {
+export const getRelatedMusicWorks = (artistId: string, movies: Movie[], animes: Anime[], dramas: Drama[] = []): RelatedMusicWork[] => {
   const works: RelatedMusicWork[] = [];
   const collect = (work: RelatedMusicWork, songs: MusicInfo[] | undefined, type?: MusicType, season?: string) => {
     for (const song of songs || []) {
@@ -58,6 +58,10 @@ export const getRelatedMusicWorks = (artistId: string, movies: Movie[], animes: 
     const work: RelatedMusicWork = { id: movie.id, kind: '映画', title: movie.title, posterUrl: movie.posterUrl, songs: [] };
     collect(work, movie.music);
     if (work.songs.length) works.push(work);
+  }
+  for (const drama of dramas) {
+    const work: RelatedMusicWork = {id:drama.id,kind:"ドラマ",title:drama.title,posterUrl:drama.posterUrl,songs:[]};
+    collect(work,drama.music);if(work.songs.length)works.push(work);
   }
   for (const anime of animes) {
     const work: RelatedMusicWork = { id: anime.id, kind: 'アニメ', title: anime.title, posterUrl: anime.posterUrl, songs: [] };
