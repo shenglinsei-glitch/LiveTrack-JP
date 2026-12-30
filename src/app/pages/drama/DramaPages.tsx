@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react"
-import { Tv, Plus, Trash2 } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 import {
   Actor,
   Anime,
@@ -9,10 +9,9 @@ import {
   Movie,
 } from "@/domain/types"
 import {
-  broadcastStatus,
+  deriveDramaStatus,
   DRAMA_STAFF,
   DRAMA_STATUSES,
-  dramaColor,
   normalizeDrama,
   updateDramaStatus,
 } from "@/domain/drama"
@@ -21,7 +20,8 @@ import {
   formatAnnouncementDate,
   exactDateKey,
 } from "@/domain/partialDate"
-import { PosterCard } from "@/components/common/PosterCard"
+import { MovieCard } from "@/components/MovieCard"
+import { MovieListLayout } from "../MoviesPage"
 import { GlassCard } from "@/components/common/GlassCard"
 import { Icons, IconButton } from "@/components/common/IconButton"
 import {
@@ -39,6 +39,12 @@ import { MusicInfoEditor } from "@/components/music/MusicInfoEditor"
 import { MusicInfoList } from "@/components/music/MusicInfoList"
 import { RemoteImage } from "@/components/RemoteImage"
 import { theme } from "@/components/common/theme"
+import {
+  compactButton,
+  AnimeStatusField,
+} from "../anime-detail/AnimeEditSections"
+import { nativeDateInputStyle } from "../anime-detail/AnimeSharedStyles"
+import { getAnimeStatusColor } from "@/utils/animeStatusHelpers"
 
 export const dramaInput: React.CSSProperties = {
   width: "100%",
@@ -51,15 +57,7 @@ export const dramaInput: React.CSSProperties = {
   color: theme.colors.text,
   fontSize: 14,
 }
-export const dramaButton: React.CSSProperties = {
-  border: "1px solid rgba(83,190,232,.22)",
-  borderRadius: 12,
-  padding: "8px 12px",
-  background: "rgba(255,255,255,.8)",
-  color: theme.colors.primary,
-  fontWeight: 800,
-  cursor: "pointer",
-}
+export const dramaButton: React.CSSProperties = compactButton
 export const DramaBadge = ({ status }: { status: string }) => (
   <span
     style={{
@@ -67,7 +65,7 @@ export const DramaBadge = ({ status }: { status: string }) => (
       fontSize: 11,
       fontWeight: 900,
       color: "#fff",
-      background: dramaColor(status),
+      background: getAnimeStatusColor(status),
       borderRadius: 8,
       padding: "3px 8px",
       whiteSpace: "nowrap",
@@ -104,7 +102,7 @@ export function DramaListPage({
   isMenuOpenExternally: boolean
   onMenuClose: () => void
 }) {
-  const [selectedStatuses, setSelectedStatuses] = useState<DramaStatus[]>([])
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<DramaSortKey>("date_desc")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const visible = useMemo(
@@ -131,7 +129,7 @@ export function DramaListPage({
     [dramas, selectedStatuses, sortKey],
   )
 
-  const toggleStatus = (status: DramaStatus) => {
+  const toggleStatus = (status: string) => {
     setSelectedStatuses((current) => {
       const next = current.includes(status)
         ? current.filter((s) => s !== status)
@@ -157,8 +155,8 @@ export function DramaListPage({
     reader.readAsText(file)
   }
 
-  return (
-    <div style={{ paddingBottom: 100 }}>
+  const menuLayer = (
+    <>
       <input
         ref={fileInputRef}
         type="file"
@@ -249,56 +247,20 @@ export function DramaListPage({
           </div>
         </div>
       )}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(2,minmax(0,1fr))",
-          gap: 16,
-        }}
-      >
-        {visible.map((d) => (
-          <PosterCard
-            key={d.id}
-            imageUrl={d.posterUrl}
-            title={d.title}
-            subtitle={date(d.startDate)}
-            meta={[
-              d.platform,
-              d.totalEpisodes ? "全" + d.totalEpisodes + "話" : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            statusNode={<DramaBadge status={d.status} />}
-            rightTopNode={<DramaBadge status={broadcastStatus(d)} />}
-            onClick={() => onOpen(d.id)}
-            fallback={
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "grid",
-                  placeItems: "center",
-                  opacity: 0.3,
-                }}
-              >
-                <Tv size={44} />
-              </div>
-            }
-          />
-        ))}
-      </div>
-      {!visible.length && (
-        <div
-          style={{
-            padding: "75px 0",
-            textAlign: "center",
-            color: theme.colors.textSecondary,
-          }}
-        >
-          ドラマがありません
-        </div>
-      )}
-    </div>
+    </>
+  )
+
+  return (
+    <MovieListLayout
+      menu={menuLayer}
+      hideHeader
+      empty={!visible.length}
+      emptyLabel="ドラマ情報がありません。"
+    >
+      {visible.map((d) => (
+        <MovieCard key={d.id} drama={d} onClick={() => onOpen(d.id)} compact />
+      ))}
+    </MovieListLayout>
   )
 }
 type Props = {
@@ -405,6 +367,7 @@ export function DramaDetailPage({
       <AnnouncementDatePicker
         value={form[k]}
         onChange={(v) => set({ [k]: v })}
+        style={nativeDateInputStyle}
         placeholder={label}
       />,
     )
@@ -424,7 +387,6 @@ export function DramaDetailPage({
       (w.kind === "drama" &&
         w.relations.some((r) => r.kind === "drama" && r.id === d.id)),
   )
-  const [relationChoice, setRelationChoice] = useState("")
   const row = (label: string, value?: React.ReactNode) =>
     value ? (
       <div
@@ -465,8 +427,7 @@ export function DramaDetailPage({
         onTitleChange={(title) => set({ title })}
         isEditMode={editing}
         posterUrl={d.posterUrl}
-        subtitle={<DramaBadge status={broadcastStatus(d)} />}
-        tags={<DramaBadge status={d.status} />}
+        tags={<DramaBadge status={deriveDramaStatus(d)} />}
         onBack={guard.requestBack}
         actions={
           <>
@@ -512,6 +473,13 @@ export function DramaDetailPage({
             {editing ? (
               <>
                 {text("ポスター画像URL", "posterUrl")}
+                {field(
+                  "ステータス",
+                  <AnimeStatusField
+                    value={form.status as any}
+                    onChange={(status) => set(updateDramaStatus(form, status))}
+                  />,
+                )}
                 {dateField("放送開始日", "startDate")}
                 {dateField("放送終了日", "endDate")}
                 {text("放送局・配信サービス", "platform")}
@@ -602,7 +570,7 @@ export function DramaDetailPage({
                       />
                       <button
                         aria-label="削除"
-                        style={dramaButton}
+                        style={compactButton}
                         onClick={() =>
                           set({
                             extraFields: form.extraFields.filter(
@@ -694,7 +662,7 @@ export function DramaDetailPage({
                         }
                       />
                       <button
-                        style={dramaButton}
+                        style={compactButton}
                         aria-label="削除"
                         onClick={() =>
                           set({ cast: form.cast.filter((_, j) => i !== j) })
@@ -710,7 +678,7 @@ export function DramaDetailPage({
                     ))}
                   </datalist>
                   <button
-                    style={dramaButton}
+                    style={compactButton}
                     onClick={() =>
                       set({ cast: [...form.cast, { name: "", role: "" }] })
                     }
@@ -749,7 +717,7 @@ export function DramaDetailPage({
                         )}
                       </span>
                       <button
-                        style={dramaButton}
+                        style={compactButton}
                         onClick={() =>
                           actor?.isFollowed
                             ? onActor(actor.id)
@@ -778,49 +746,6 @@ export function DramaDetailPage({
             )}
           </DetailSection>
         )}
-        <DetailSection title="視聴記録" defaultOpen>
-          <div style={{ display: "grid", gap: 10 }}>
-            {editing ? (
-              <>
-                {field(
-                  "視聴状態",
-                  <select
-                    style={dramaInput}
-                    value={form.status}
-                    onChange={(e) =>
-                      set(
-                        updateDramaStatus(form, e.target.value as DramaStatus),
-                      )
-                    }
-                  >
-                    {DRAMA_STATUSES.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>,
-                )}
-                {dateField("視聴開始日", "watchStart")}
-                {dateField("視聴完了日", "watchEnd")}
-              </>
-            ) : (
-              <>
-                {row("視聴状態", <DramaBadge status={d.status} />)}
-                {row("視聴開始日", d.watchStart && date(d.watchStart))}
-                {row("視聴完了日", d.watchEnd && date(d.watchEnd))}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {DRAMA_STATUSES.filter((s) => s !== d.status).map((s) => (
-                    <button
-                      key={s}
-                      style={dramaButton}
-                      onClick={() => applyStatus(s)}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </DetailSection>
         {(editing || related.length > 0) && (
           <DetailSection title="関連作品" defaultOpen>
             <div style={{ display: "grid", gap: 8 }}>
@@ -874,53 +799,51 @@ export function DramaDetailPage({
                 </div>
               ))}
               {editing && (
-                <div style={{ display: "flex", gap: 6 }}>
-                  <select
-                    style={dramaInput}
-                    value={relationChoice}
-                    onChange={(e) => setRelationChoice(e.target.value)}
-                  >
-                    <option value="">関連作品を選択</option>
-                    {options
-                      .filter(
-                        (w) =>
-                          !form.relations.some(
-                            (r) => r.kind === w.kind && r.id === w.id,
-                          ),
+                <select
+                  style={dramaInput}
+                  value=""
+                  onChange={(e) => {
+                    const w = options.find(
+                      (w) => w.kind + ":" + w.id === e.target.value,
+                    )
+                    if (!w) return
+                    setForm((current) =>
+                      current.relations.some(
+                        (r) => r.kind === w.kind && r.id === w.id,
                       )
-                      .map((w) => (
-                        <option
-                          key={w.kind + ":" + w.id}
-                          value={w.kind + ":" + w.id}
-                        >
-                          {w.kind === "movie"
-                            ? "映画"
-                            : w.kind === "drama"
-                              ? "ドラマ"
-                              : "アニメ"}
-                          ：{w.title}
-                        </option>
-                      ))}
-                  </select>
-                  <button
-                    style={dramaButton}
-                    onClick={() => {
-                      const w = options.find(
-                        (w) => w.kind + ":" + w.id === relationChoice,
-                      )
-                      if (w)
-                        set({
-                          relations: [
-                            ...form.relations,
-                            { kind: w.kind, id: w.id },
-                          ],
-                        })
-                      setRelationChoice("")
-                    }}
-                  >
-                    追加
-                  </button>
-                </div>
+                        ? current
+                        : {
+                            ...current,
+                            relations: [
+                              ...current.relations,
+                              { kind: w.kind, id: w.id },
+                            ],
+                          },
+                    )
+                  }}
+                >
+                  <option value="">関連作品を選択</option>
+                  {options
+                    .filter(
+                      (w) =>
+                        !form.relations.some(
+                          (r) => r.kind === w.kind && r.id === w.id,
+                        ),
+                    )
+                    .map((w) => (
+                      <option
+                        key={w.kind + ":" + w.id}
+                        value={w.kind + ":" + w.id}
+                      >
+                        {w.kind === "movie"
+                          ? "映画"
+                          : w.kind === "drama"
+                            ? "ドラマ"
+                            : "アニメ"}
+                        ：{w.title}
+                      </option>
+                    ))}
+                </select>
               )}
             </div>
           </DetailSection>
@@ -1008,8 +931,7 @@ export function DramaStatusCard({
               margin: "6px 0",
             }}
           >
-            <DramaBadge status={drama.status} />
-            <DramaBadge status={broadcastStatus(drama)} />
+            <DramaBadge status={deriveDramaStatus(drama)} />
           </div>
           <small>{date(drama.startDate)}</small>
         </div>
@@ -1021,7 +943,7 @@ export function DramaStatusCard({
           {actions.map((s) => (
             <button
               key={s}
-              style={dramaButton}
+              style={compactButton}
               onClick={() =>
                 onUpdate(updateDramaStatus(drama, s as DramaStatus))
               }

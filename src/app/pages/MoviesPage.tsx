@@ -132,33 +132,52 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
   if (menuOnly) return menuLayer;
 
   return (
-    <PageShell disablePadding>
-      {menuLayer}
-
-      <div style={{ padding: hideHeader ? '0 0 140px' : '24px 16px 140px', marginTop: hideHeader ? 0 : 'calc(env(safe-area-inset-top) + 20px)' }}>
-        {!hideHeader && (
+    <MovieListLayout
+      menu={menuLayer}
+      hideHeader={hideHeader}
+      empty={displayMovies.length === 0}
+      emptyLabel="映画情報がありません。"
+      header={
           <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 12 }}>
             <button onClick={() => setIsMenuOpen(!isMenuOpen)} style={{ width: 44, height: 44, borderRadius: 9999, border: '1px solid rgba(15,23,42,0.06)', background: 'rgba(255,255,255,0.72)', backdropFilter: 'blur(16px)', color: '#9CA3AF', boxShadow: '0 6px 18px rgba(15,23,42,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></svg>
             </button>
           </div>
-        )}
-        {displayMovies.length === 0 ? (
-          <div style={{ padding: '120px 0', textAlign: 'center', color: '#9CA3AF', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
-            <div style={{ fontSize: 48, opacity: 0.25 }}>🎬</div>
-            <div style={{ fontWeight: 700 }}>映画情報がありません。</div>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
-            {displayMovies.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} onClick={() => onOpenDetail(movie.id)} compact />
-            ))}
-          </div>
-        )}
-      </div>
-    </PageShell>
+      }
+    >
+      {displayMovies.map((movie) => (
+        <MovieCard key={movie.id} movie={movie} onClick={() => onOpenDetail(movie.id)} compact />
+      ))}
+    </MovieListLayout>
   );
 };
+
+// The original movie list layout, shared by movie and drama lists.
+export const MovieListLayout: React.FC<{
+  menu?: React.ReactNode;
+  header?: React.ReactNode;
+  hideHeader?: boolean;
+  empty: boolean;
+  emptyLabel: string;
+  children: React.ReactNode;
+}> = ({ menu, header, hideHeader = false, empty, emptyLabel, children }) => (
+  <PageShell disablePadding>
+    {menu}
+    <div style={{ padding: hideHeader ? '0 0 140px' : '24px 16px 140px', marginTop: hideHeader ? 0 : 'calc(env(safe-area-inset-top) + 20px)' }}>
+      {!hideHeader && header}
+      {empty ? (
+        <div style={{ padding: '120px 0', textAlign: 'center', color: '#9CA3AF', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+          <div style={{ fontSize: 48, opacity: 0.25 }}>🎬</div>
+          <div style={{ fontWeight: 700 }}>{emptyLabel}</div>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
+          {children}
+        </div>
+      )}
+    </div>
+  </PageShell>
+);
 
 const menuButtonBase: React.CSSProperties = {
   width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: 'none', fontSize: 14, fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s', background: 'transparent', color: theme.colors.text,

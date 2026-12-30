@@ -1,11 +1,14 @@
 import { formatAnnouncementDate } from '@/domain/partialDate';
 import React from 'react';
-import { Movie } from '@/domain/types';
+import { Drama, Movie } from '@/domain/types';
+import { deriveDramaStatus } from '@/domain/drama';
+import { getAnimeStatusColor } from '@/utils/animeStatusHelpers';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { PosterCard } from '@/components/common/PosterCard';
 
 interface MovieCardProps {
   movie?: Movie;
+  drama?: Drama;
   onClick: () => void;
   overrideTitle?: string;
   overrideSubtitle?: string;
@@ -20,6 +23,7 @@ const fmtDate = (date?: string) => formatAnnouncementDate(date);
 
 export const MovieCard: React.FC<MovieCardProps> = ({
   movie,
+  drama,
   onClick,
   overrideTitle,
   overrideSubtitle,
@@ -29,8 +33,8 @@ export const MovieCard: React.FC<MovieCardProps> = ({
   asEntryCard = false,
   compact = true,
 }) => {
-  const displayImage = imageUrl || movie?.posterUrl;
-  const displayTitle = overrideTitle || movie?.title || '';
+  const displayImage = imageUrl || movie?.posterUrl || drama?.posterUrl;
+  const displayTitle = overrideTitle || movie?.title || drama?.title || '';
   const displaySubtitle = overrideSubtitle || '';
 
   const displayMeta = movie && !hideMeta
@@ -41,7 +45,15 @@ export const MovieCard: React.FC<MovieCardProps> = ({
       : movie.watchDate
       ? `鑑賞日：${fmtDate(movie.watchDate)}`
       : `公開日：${fmtDate(movie.releaseDate)}`
-    : null;
+    : drama && !hideMeta
+      ? [
+          `放送開始日：${fmtDate(drama.startDate)}`,
+          drama.totalEpisodes ? `全${drama.totalEpisodes}話` : '',
+          drama.platform,
+        ].filter(Boolean).join(' · ')
+      : null;
+
+  const dramaStatus = drama ? deriveDramaStatus(drama) : undefined;
 
   return (
     <PosterCard
@@ -51,7 +63,11 @@ export const MovieCard: React.FC<MovieCardProps> = ({
       subtitle={displaySubtitle}
       meta={displayMeta || undefined}
       alt={displayTitle}
-      statusNode={!hideStatus && movie ? <StatusBadge domain="movie" status={movie.status} /> : undefined}
+      statusNode={hideStatus ? undefined : movie
+        ? <StatusBadge domain="movie" status={movie.status} />
+        : dramaStatus
+          ? <StatusBadge domain="movie" status={dramaStatus} label={dramaStatus} style={{ background: getAnimeStatusColor(dramaStatus) }} />
+          : undefined}
       compact={compact}
       fallback={(
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.2 }}>

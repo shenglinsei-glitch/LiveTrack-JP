@@ -1,6 +1,7 @@
 import type {
   Drama,
   DramaStatus,
+  AnimeStatus,
   VideoRankings,
   Movie,
   CalendarEvent,
@@ -9,10 +10,14 @@ import type {
 import { exactDateKey, announcementEnd } from "./partialDate"
 import { getAnimeStatusColor } from "@/utils/animeStatusHelpers"
 
-export const DRAMA_STATUSES: DramaStatus[] = [
+export const DRAMA_STATUSES: string[] = [
+  "放送前",
+  "放送中",
   "視聴予定",
   "視聴中",
+  "保留",
   "視聴済み",
+  "視聴中止",
   "見送り",
 ]
 export const DRAMA_STAFF = ["原作タイプ", "原作者", "制作会社", "監督", "脚本"]
@@ -45,7 +50,7 @@ export function normalizeDrama(raw: any): Drama {
     platform: str(raw?.platform),
     websiteUrl: str(raw?.websiteUrl),
     totalEpisodes: Number.isInteger(total) && total > 0 ? total : undefined,
-    status: DRAMA_STATUSES.includes(raw?.status) ? raw.status : base.status,
+    status: (DRAMA_STATUSES.includes(raw?.status) ? raw.status : base.status) as DramaStatus,
     watchStart: str(raw?.watchStart),
     watchEnd: str(raw?.watchEnd),
     cast: arr(raw?.cast)
@@ -97,18 +102,37 @@ export function broadcastStatus(d: Drama, now = new Date()) {
   if (elapsed && elapsed < now) return "放送中"
   return "放送予定"
 }
+const DRAMA_STATUS_PRIORITY: AnimeStatus[] = [
+  "視聴中",
+  "視聴予定",
+  "放送中",
+  "保留",
+  "放送前",
+  "視聴済み",
+  "視聴中止",
+  "見送り",
+]
+export function deriveDramaStatus(d: Drama, now = new Date()): string {
+  const raw = (d.status || "放送前") as string
+  if (raw === "放送前") {
+    const start = exactDateKey(d.startDate)
+    const today = todayLocal(now)
+    if (start && start <= today) return "放送中"
+  }
+  return DRAMA_STATUS_PRIORITY.find((status) => status === raw) || "放送前"
+}
 export const dramaColor = (s: string) =>
   getAnimeStatusColor(s === "放送予定" ? "放送前" : s)
 export function updateDramaStatus(
   d: Drama,
-  status: DramaStatus,
+  status: DramaStatus | AnimeStatus,
 ): Partial<Drama> {
   const today = todayLocal()
   if (status === "視聴中")
     return { status, watchStart: d.watchStart || today, watchEnd: "" }
   if (status === "視聴済み") return { status, watchEnd: d.watchEnd || today }
   if (status === "視聴予定") return { status, watchStart: "", watchEnd: "" }
-  return { status }
+  return { status: status as DramaStatus }
 }
 export function dramaEvents(dramas: Drama[]) {
   return dramas.flatMap((d) => {
