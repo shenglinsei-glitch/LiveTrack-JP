@@ -418,9 +418,15 @@ export function VideoRankingPage({
                     ...compactButton,
                     padding: "9px 4px",
                     touchAction: "none",
+                    userSelect: "none",
+                    WebkitUserSelect: "none",
+                    WebkitTouchCallout: "none",
                     cursor: "grab",
                   }}
                   onPointerDown={(e) => {
+                    // Prevent iOS Safari's long-press text selection from
+                    // taking over before the custom drag interaction starts.
+                    e.preventDefault()
                     e.currentTarget.setPointerCapture(e.pointerId)
                     drag.current = {
                       id,
@@ -432,6 +438,7 @@ export function VideoRankingPage({
                     setMoving(id)
                     setTarget(id)
                   }}
+                  onContextMenu={(e) => e.preventDefault()}
                   onPointerMove={(e) => {
                     const state = drag.current
                     if (!state || state.pointer !== e.pointerId) return
