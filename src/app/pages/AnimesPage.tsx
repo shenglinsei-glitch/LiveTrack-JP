@@ -17,6 +17,8 @@ interface AnimesPageProps {
   onMenuClose?: () => void;
   hideHeader?: boolean;
   menuOnly?: boolean;
+  selectedStatuses?: AnimeStatus[];
+  onSelectedStatusesChange?: (statuses: AnimeStatus[] | undefined) => void;
 }
 
 type AnimeSortKey = 'status_time' | 'date_asc' | 'date_desc' | 'title' | 'rating' | 'status';
@@ -25,20 +27,25 @@ const ANIME_STATUSES: AnimeStatus[] = [...ANIME_STATUS_PRIORITY];
 
 
 
-export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false }) => {
+export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false, selectedStatuses, onSelectedStatusesChange }) => {
   const [sortKey, setSortKey] = useState<AnimeSortKey>('status_time');
-  const [selectedStatuses, setSelectedStatuses] = useState<AnimeStatus[] | undefined>(undefined);
+  const [internalSelectedStatuses, setInternalSelectedStatuses] = useState<AnimeStatus[] | undefined>(undefined);
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isMenuOpen = isMenuOpenExternally ?? internalMenuOpen;
+  const currentSelectedStatuses = onSelectedStatusesChange ? selectedStatuses : internalSelectedStatuses;
+  const updateSelectedStatuses = (next: AnimeStatus[] | undefined) => {
+    if (onSelectedStatusesChange) onSelectedStatusesChange(next);
+    else setInternalSelectedStatuses(next);
+  };
   const setIsMenuOpen = (value: boolean) => {
     if (onMenuClose && !value) onMenuClose();
     if (isMenuOpenExternally === undefined) setInternalMenuOpen(value);
   };
 
   const displayAnimes = useMemo(() => {
-    const allowed = new Set<AnimeStatus>(selectedStatuses && selectedStatuses.length ? selectedStatuses : ANIME_STATUSES);
+    const allowed = new Set<AnimeStatus>(currentSelectedStatuses && currentSelectedStatuses.length ? currentSelectedStatuses : ANIME_STATUSES);
     const base = (animes || []).filter((anime) => allowed.has(deriveAnimeStatus(anime)));
     const getDate = (anime: Anime) => {
       const season = anime.seasons?.find(s => s.status === deriveAnimeStatus(anime)) || anime.seasons?.find(s => s.startDate);
@@ -75,15 +82,16 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
       }
       return 0;
     });
-  }, [animes, sortKey, selectedStatuses]);
+  }, [animes, sortKey, currentSelectedStatuses]);
 
   const toggleStatus = (status: AnimeStatus) => {
-    const base = selectedStatuses && selectedStatuses.length ? selectedStatuses : ANIME_STATUSES;
+    const base = currentSelectedStatuses && currentSelectedStatuses.length ? currentSelectedStatuses : ANIME_STATUSES;
     const next = new Set<AnimeStatus>(base);
     if (next.has(status)) next.delete(status);
     else next.add(status);
-    setSelectedStatuses(next.size === 0 || next.size === ANIME_STATUSES.length ? undefined : Array.from(next));
+    updateSelectedStatuses(next.size === 0 || next.size === ANIME_STATUSES.length ? undefined : Array.from(next));
   };
+  const selectAllStatuses = () => updateSelectedStatuses(undefined);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -121,8 +129,9 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
               <section style={{ borderTop: '0.5px solid rgba(0,0,0,0.1)', paddingTop: 16 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>ステータス絞り込み</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <SmallChip label="すべて" active={!currentSelectedStatuses} onClick={selectAllStatuses} />
                   {ANIME_STATUSES.map((status) => (
-                    <SmallChip key={status} label={status} active={!selectedStatuses || selectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
+                    <SmallChip key={status} label={status} active={!currentSelectedStatuses || currentSelectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
                   ))}
                 </div>
               </section>

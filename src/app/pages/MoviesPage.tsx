@@ -15,6 +15,8 @@ interface MoviesPageProps {
   onMenuClose?: () => void;
   hideHeader?: boolean;
   menuOnly?: boolean;
+  selectedStatuses?: MovieStatus[];
+  onSelectedStatusesChange?: (statuses: MovieStatus[] | undefined) => void;
 }
 
 type MovieSortKey = 'status_time' | 'date_asc' | 'date_desc' | 'title';
@@ -22,20 +24,25 @@ type MovieSortKey = 'status_time' | 'date_asc' | 'date_desc' | 'title';
 const MOVIE_STATUSES: MovieStatus[] = ['未上映', '発売前', '抽選中', '上映中', '鑑賞予定', '鑑賞済み', '見送り', '上映終了'];
 
 
-export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false }) => {
+export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false, selectedStatuses, onSelectedStatusesChange }) => {
   const [sortKey, setSortKey] = useState<MovieSortKey>('status_time');
-  const [selectedStatuses, setSelectedStatuses] = useState<MovieStatus[] | undefined>(undefined);
+  const [internalSelectedStatuses, setInternalSelectedStatuses] = useState<MovieStatus[] | undefined>(undefined);
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isMenuOpen = isMenuOpenExternally ?? internalMenuOpen;
+  const currentSelectedStatuses = onSelectedStatusesChange ? selectedStatuses : internalSelectedStatuses;
+  const updateSelectedStatuses = (next: MovieStatus[] | undefined) => {
+    if (onSelectedStatusesChange) onSelectedStatusesChange(next);
+    else setInternalSelectedStatuses(next);
+  };
   const setIsMenuOpen = (value: boolean) => {
     if (onMenuClose && !value) onMenuClose();
     if (isMenuOpenExternally === undefined) setInternalMenuOpen(value);
   };
 
   const displayMovies = useMemo(() => {
-    const allowed = new Set<MovieStatus>(selectedStatuses && selectedStatuses.length ? selectedStatuses : MOVIE_STATUSES);
+    const allowed = new Set<MovieStatus>(currentSelectedStatuses && currentSelectedStatuses.length ? currentSelectedStatuses : MOVIE_STATUSES);
     const base = (movies || []).filter((movie) => allowed.has(movie.status));
     const getDate = (movie: Movie) => movie.releaseDate;
     const movieStatusOrder: Record<MovieStatus, number> = {
@@ -68,15 +75,16 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '');
       return compareAnnouncementDates(getDate(a), getDate(b));
     });
-  }, [movies, sortKey, selectedStatuses]);
+  }, [movies, sortKey, currentSelectedStatuses]);
 
   const toggleStatus = (status: MovieStatus) => {
-    const base = selectedStatuses && selectedStatuses.length ? selectedStatuses : MOVIE_STATUSES;
+    const base = currentSelectedStatuses && currentSelectedStatuses.length ? currentSelectedStatuses : MOVIE_STATUSES;
     const next = new Set<MovieStatus>(base);
     if (next.has(status)) next.delete(status);
     else next.add(status);
-    setSelectedStatuses(next.size === 0 || next.size === MOVIE_STATUSES.length ? undefined : Array.from(next));
+    updateSelectedStatuses(next.size === 0 || next.size === MOVIE_STATUSES.length ? undefined : Array.from(next));
   };
+  const selectAllStatuses = () => updateSelectedStatuses(undefined);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -112,8 +120,9 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
               <section style={{ borderTop: '0.5px solid rgba(0,0,0,0.1)', paddingTop: 16 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>ステータス絞り込み</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <SmallChip label="すべて" active={!currentSelectedStatuses} onClick={selectAllStatuses} />
                   {MOVIE_STATUSES.map((status) => (
-                    <SmallChip key={status} label={status} active={!selectedStatuses || selectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
+                    <SmallChip key={status} label={status} active={!currentSelectedStatuses || currentSelectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
                   ))}
                 </div>
               </section>

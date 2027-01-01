@@ -14,7 +14,7 @@ import { MoviesPage } from '@/pages/MoviesPage';
 import { ActorListPage } from '@/pages/ActorListPage';
 import { AnimesPage } from '@/pages/AnimesPage';
 import { GachasPage } from '@/pages/GachasPage';
-import { Artist, Concert, Exhibition, Movie, Actor, Anime, Gacha, AnimeStatus, WorkRegion } from '@/domain/types';
+import { Artist, Concert, Exhibition, Movie, MovieStatus, Actor, Anime, Gacha, AnimeStatus, WorkRegion } from '@/domain/types';
 import { TopCapsuleNav } from '@/components/TopCapsuleNav';
 import { theme } from '@/components/common/theme';
 import { RemoteImage } from '@/components/RemoteImage';
@@ -531,6 +531,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const [isVideoToolsOpen, setIsVideoToolsOpen] = useState(false);
   const [isAnimeToolsOpen, setIsAnimeToolsOpen] = useState(false);
   const [isGachaToolsOpen, setIsGachaToolsOpen] = useState(false);
+  const [movieStatusFilter, setMovieStatusFilter] = useState<MovieStatus[] | undefined>(undefined);
+  const [animeStatusFilter, setAnimeStatusFilter] = useState<AnimeStatus[] | undefined>(undefined);
 
   const isCompact = typeof window !== 'undefined' && window.innerWidth <= 480;
   const topNavHeight = isCompact ? 40 : 44;
@@ -851,6 +853,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             isMenuOpenExternally={isVideoToolsOpen}
             onMenuClose={() => setIsVideoToolsOpen(false)}
             hideHeader={true}
+            selectedStatuses={movieStatusFilter}
+            onSelectedStatusesChange={setMovieStatusFilter}
           />
         )}
         {leafTab === 'dramas' && (
@@ -864,7 +868,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
           />
         )}
         {leafTab === 'videoSummary' && <>
-          <MoviesPage movies={props.movies} onOpenDetail={props.onOpenMovieDetail} onExport={props.onExport} onImport={props.onImportData} isMenuOpenExternally={isVideoToolsOpen} onMenuClose={()=>setIsVideoToolsOpen(false)} hideHeader menuOnly/>
+          <MoviesPage movies={props.movies} onOpenDetail={props.onOpenMovieDetail} onExport={props.onExport} onImport={props.onImportData} isMenuOpenExternally={isVideoToolsOpen} onMenuClose={()=>setIsVideoToolsOpen(false)} hideHeader menuOnly selectedStatuses={movieStatusFilter} onSelectedStatusesChange={setMovieStatusFilter}/>
           <VideoSummary movies={props.movies} dramas={props.dramas} onRank={props.onOpenRanking}/>
         </>}
         {leafTab === 'actors' && (
@@ -878,6 +882,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
               onMenuClose={() => setIsVideoToolsOpen(false)}
               hideHeader={true}
               menuOnly={true}
+              selectedStatuses={movieStatusFilter}
+              onSelectedStatusesChange={setMovieStatusFilter}
             />
             <ActorListPage
               actors={followedActors}
@@ -896,6 +902,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             isMenuOpenExternally={isAnimeToolsOpen}
             onMenuClose={() => setIsAnimeToolsOpen(false)}
             hideHeader={true}
+            selectedStatuses={animeStatusFilter}
+            onSelectedStatusesChange={setAnimeStatusFilter}
           />
         )}
         {leafTab === 'animeSummary' && (
@@ -909,6 +917,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
               onMenuClose={() => setIsAnimeToolsOpen(false)}
               hideHeader
               menuOnly
+              selectedStatuses={animeStatusFilter}
+              onSelectedStatusesChange={setAnimeStatusFilter}
             />
             <AnimeSummary animes={props.animes} onRank={props.onOpenRanking} />
           </>
