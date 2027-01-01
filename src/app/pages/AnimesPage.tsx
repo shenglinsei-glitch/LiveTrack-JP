@@ -1,7 +1,7 @@
 import { compareAnnouncementDates, datePrecision } from '@/domain/partialDate';
 import React, { useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
-import { Anime } from '@/domain/types';
+import { Anime, AnimeStatus } from '@/domain/types';
 import { PageShell } from '@/components/common/PageShell';
 import { GlassCard } from '@/components/common/GlassCard';
 import { theme } from '@/components/common/theme';
@@ -19,12 +19,15 @@ interface AnimesPageProps {
   menuOnly?: boolean;
 }
 
-type AnimeSortKey = 'date_asc' | 'date_desc' | 'title' | 'rating' | 'status';
+type AnimeSortKey = 'status_time' | 'date_asc' | 'date_desc' | 'title' | 'rating' | 'status';
+
+const ANIME_STATUSES: AnimeStatus[] = [...ANIME_STATUS_PRIORITY];
 
 
 
 export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, onExport, onImport, isMenuOpenExternally, onMenuClose, hideHeader = false, menuOnly = false }) => {
-  const [sortKey, setSortKey] = useState<AnimeSortKey>('status');
+  const [sortKey, setSortKey] = useState<AnimeSortKey>('status_time');
+  const [selectedStatuses, setSelectedStatuses] = useState<AnimeStatus[] | undefined>(undefined);
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -35,7 +38,8 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
   };
 
   const displayAnimes = useMemo(() => {
-    const base = [...(animes || [])];
+    const allowed = new Set<AnimeStatus>(selectedStatuses && selectedStatuses.length ? selectedStatuses : ANIME_STATUSES);
+    const base = (animes || []).filter((anime) => allowed.has(deriveAnimeStatus(anime)));
     const getDate = (anime: Anime) => {
       const season = anime.seasons?.find(s => s.status === deriveAnimeStatus(anime)) || anime.seasons?.find(s => s.startDate);
       return season?.startDate ?? anime.startDate;
@@ -53,11 +57,12 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
       if (sortKey === 'date_desc') return compareAnnouncementDates(getDate(a), getDate(b), true);
       if (sortKey === 'date_asc') return compareAnnouncementDates(getDate(a), getDate(b));
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '');
-      if (sortKey === 'status') {
+      if (sortKey === 'status_time' || sortKey === 'status') {
         const ia = ANIME_STATUS_PRIORITY.indexOf(deriveAnimeStatus(a));
         const ib = ANIME_STATUS_PRIORITY.indexOf(deriveAnimeStatus(b));
         const statusDiff = (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
         if (statusDiff) return statusDiff;
+        if (sortKey === 'status_time') return compareAnnouncementDates(getDate(a), getDate(b));
         const dateA = getDate(a), dateB = getDate(b);
         if (deriveAnimeStatus(a) === '放送前' || statusesWithPartialDates.has(deriveAnimeStatus(a))) return compareAnnouncementDates(dateA, dateB);
         return getBroadcastSortValue(a) - getBroadcastSortValue(b) || compareAnnouncementDates(dateA, dateB);
@@ -70,7 +75,15 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
       }
       return 0;
     });
-  }, [animes, sortKey]);
+  }, [animes, sortKey, selectedStatuses]);
+
+  const toggleStatus = (status: AnimeStatus) => {
+    const base = selectedStatuses && selectedStatuses.length ? selectedStatuses : ANIME_STATUSES;
+    const next = new Set<AnimeStatus>(base);
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    setSelectedStatuses(next.size === 0 || next.size === ANIME_STATUSES.length ? undefined : Array.from(next));
+  };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -98,11 +111,20 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section>
                 <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>並び替え</div>
+                <MenuItem label="ステータス + 日付が近い順" active={sortKey === 'status_time'} onClick={() => setSortKey('status_time')} />
                 <MenuItem label="放送日が新しい順" active={sortKey === 'date_desc'} onClick={() => setSortKey('date_desc')} />
                 <MenuItem label="放送日が古い順" active={sortKey === 'date_asc'} onClick={() => setSortKey('date_asc')} />
                 <MenuItem label="タイトル順" active={sortKey === 'title'} onClick={() => setSortKey('title')} />
                 <MenuItem label="評価順" active={sortKey === 'rating'} onClick={() => setSortKey('rating')} />
                 <MenuItem label="ステータス順" active={sortKey === 'status'} onClick={() => setSortKey('status')} />
+              </section>
+              <section style={{ borderTop: '0.5px solid rgba(0,0,0,0.1)', paddingTop: 16 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>ステータス絞り込み</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {ANIME_STATUSES.map((status) => (
+                    <SmallChip key={status} label={status} active={!selectedStatuses || selectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
+                  ))}
+                </div>
               </section>
               <section style={{ borderTop: '0.5px solid rgba(0,0,0,0.1)', paddingTop: 16 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>データ</div>
@@ -152,4 +174,7 @@ const menuButtonBase: React.CSSProperties = {
 };
 const MenuItem: React.FC<{ label: string; active?: boolean; onClick: () => void }> = ({ label, active = false, onClick }) => (
   <button onClick={onClick} style={{ ...menuButtonBase, background: active ? 'rgba(83, 190, 232, 0.10)' : 'transparent', color: active ? theme.colors.primary : theme.colors.text, fontWeight: active ? 800 : 600 }}>{label}</button>
+);
+const SmallChip: React.FC<{ label: string; active: boolean; onClick: () => void }> = ({ label, active, onClick }) => (
+  <button onClick={onClick} style={{ border: 'none', cursor: 'pointer', padding: '6px 10px', fontSize: 12, fontWeight: 800, borderRadius: 999, background: active ? 'rgba(83, 190, 232, 0.16)' : 'rgba(0,0,0,0.04)', color: active ? theme.colors.primary : theme.colors.textSecondary, whiteSpace: 'nowrap' }}>{label}</button>
 );
