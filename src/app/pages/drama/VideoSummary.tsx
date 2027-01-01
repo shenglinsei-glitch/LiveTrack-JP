@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react"
+import React, { useEffect, useState, useRef } from "react"
 import {
   ArrowUp,
   ArrowDown,
@@ -301,15 +301,65 @@ export function VideoRankingPage({
   } | null>(null)
   const rows = useRef(new Map<string, HTMLDivElement>())
   const [jump, setJump] = useState<{ id: string; value: string } | null>(null)
+  const orderRef = useRef(order)
+  const onRankRef = useRef(onRank)
+  orderRef.current = order
+  onRankRef.current = onRank
   const move = (id: string, pos: number) => onRank(moveRank(order, id, pos))
   const finish = (commit: boolean) => {
     const state = drag.current
     drag.current = null
-    if (commit && state?.changed && state.target !== state.id)
-      move(state.id, order.indexOf(state.target))
+    const currentOrder = orderRef.current
+    if (commit && state?.changed && state.target !== state.id) {
+      const position = currentOrder.indexOf(state.target)
+      if (position >= 0)
+        onRankRef.current(moveRank(currentOrder, state.id, position))
+    }
     setMoving(null)
     setTarget(null)
   }
+  const updateDrag = (clientY: number) => {
+    const state = drag.current
+    if (!state) return
+    if (Math.abs(clientY - state.startY) < 5 && !state.changed) return
+    state.changed = true
+    const edge = 60
+    if (clientY < edge) window.scrollBy(0, -16)
+    else if (clientY > window.innerHeight - edge) window.scrollBy(0, 16)
+    for (const [other, el] of rows.current) {
+      const r = el.getBoundingClientRect()
+      if (clientY >= r.top && clientY <= r.bottom && other !== state.target) {
+        state.target = other
+        setTarget(other)
+        break
+      }
+    }
+  }
+  // Keep tracking at the window level. Pointer events can stop bubbling from
+  // lower rows on iOS after the page scrolls, which previously made a fixed
+  // rank appear to be the last draggable row.
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const state = drag.current
+      if (!state || state.pointer !== e.pointerId) return
+      e.preventDefault()
+      updateDrag(e.clientY)
+    }
+    const onPointerUp = (e: PointerEvent) => {
+      if (drag.current?.pointer === e.pointerId) finish(true)
+    }
+    const onPointerCancel = (e: PointerEvent) => {
+      if (drag.current?.pointer === e.pointerId) finish(false)
+    }
+    window.addEventListener("pointermove", onPointerMove, { passive: false })
+    window.addEventListener("pointerup", onPointerUp)
+    window.addEventListener("pointercancel", onPointerCancel)
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove)
+      window.removeEventListener("pointerup", onPointerUp)
+      window.removeEventListener("pointercancel", onPointerCancel)
+    }
+  }, [])
   return (
     <DetailPageLayout bottomPadding={35}>
       <div
@@ -479,7 +529,6 @@ export function VideoRankingPage({
                     // Prevent iOS Safari's long-press text selection from
                     // taking over before the custom drag interaction starts.
                     e.preventDefault()
-                    e.currentTarget.setPointerCapture(e.pointerId)
                     drag.current = {
                       id,
                       target: id,
@@ -496,35 +545,6 @@ export function VideoRankingPage({
                     e.preventDefault()
                   }}
                   onContextMenu={(e) => e.preventDefault()}
-                  onPointerMove={(e) => {
-                    const state = drag.current
-                    if (!state || state.pointer !== e.pointerId) return
-                    if (
-                      Math.abs(e.clientY - state.startY) < 5 &&
-                      !state.changed
-                    )
-                      return
-                    state.changed = true
-                    const edge = 60
-                    if (e.clientY < edge) window.scrollBy(0, -16)
-                    else if (e.clientY > window.innerHeight - edge)
-                      window.scrollBy(0, 16)
-                    for (const [other, el] of rows.current) {
-                      const r = el.getBoundingClientRect()
-                      if (
-                        e.clientY >= r.top &&
-                        e.clientY <= r.bottom &&
-                        other !== state.target
-                      ) {
-                        state.target = other
-                        setTarget(other)
-                        break
-                      }
-                    }
-                  }}
-                  onPointerUp={() => finish(true)}
-                  onPointerCancel={() => finish(false)}
-                  onLostPointerCapture={() => finish(false)}
                 >
                   <GripVertical size={20} />
                 </button>
