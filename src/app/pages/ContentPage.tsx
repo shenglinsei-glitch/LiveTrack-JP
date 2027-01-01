@@ -14,7 +14,7 @@ import { MoviesPage } from '@/pages/MoviesPage';
 import { ActorListPage } from '@/pages/ActorListPage';
 import { AnimesPage } from '@/pages/AnimesPage';
 import { GachasPage } from '@/pages/GachasPage';
-import { Artist, Concert, Exhibition, Movie, Actor, Anime, Gacha, AnimeStatus } from '@/domain/types';
+import { Artist, Concert, Exhibition, Movie, Actor, Anime, Gacha, AnimeStatus, WorkRegion } from '@/domain/types';
 import { TopCapsuleNav } from '@/components/TopCapsuleNav';
 import { theme } from '@/components/common/theme';
 import { RemoteImage } from '@/components/RemoteImage';
@@ -62,7 +62,7 @@ interface ContentPageProps {
   onOpenDramaDetail: (id:string)=>void;
   onOpenActorDetail: (actorId: string) => void;
   onAddNewMovie: () => void;
-  onOpenRanking: (kind:RankingKind)=>void;
+  onOpenRanking: (kind:RankingKind, region?: WorkRegion)=>void;
   onUpdateMovies: (movies: Movie[]) => void;
 
   animes: Anime[];

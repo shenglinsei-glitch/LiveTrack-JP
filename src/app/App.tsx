@@ -9,7 +9,7 @@ import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { normalizeArtistData, normalizeExhibitionData, normalizeMovieData, normalizeActorData, normalizeAnimeData, normalizeGachaData } from '@/utils/data';
 import { safeSave, safeGet } from '@/utils/storage';
-import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, AnimeExtraField, Gacha, TagMasters } from '@/domain/types';
+import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, AnimeExtraField, Gacha, TagMasters, WorkRegion } from '@/domain/types';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { ArtistListPage } from '@/pages/ArtistListPage';
@@ -50,6 +50,7 @@ type NavContext = {
   dramaId?: string;
   dramaDraft?: Drama;
   rankingKind?: RankingKind;
+  rankingRegion?: WorkRegion;
   actorId?: string;
   animeId?: string;
   gachaId?: string;
@@ -490,6 +491,7 @@ export default function App() {
       ticketType: '通常',
       status: '未上映',
       websiteUrl: '',
+      region: 'その他',
       relatedAnimeId: '',
       animeRelationType: undefined,
       music: [],
@@ -722,7 +724,7 @@ export default function App() {
             onOpenMovieDetail={navigateToMovieDetail}
             onAddNewMovie={addNewMovie}
             onOpenDramaDetail={navigateToDramaDetail}
-            onOpenRanking={(rankingKind) => setNav({path:"VIDEO_RANKING",rankingKind})}
+            onOpenRanking={(rankingKind, rankingRegion) => setNav({path:"VIDEO_RANKING", rankingKind, rankingRegion})}
             onUpdateMovies={setMovies}
             animes={animes}
             onOpenAnimeDetail={navigateToAnimeDetail}
@@ -841,13 +843,21 @@ export default function App() {
           : kind === 'dramas'
             ? dramas.filter(isWatchedDrama)
             : animes.filter(isWatchedAnime).map(anime => ({ ...anime, posterUrl: getLatestSeasonPosterUrl(anime) }));
+        const regionItems = items.filter(item =>
+          !nav.rankingRegion || kind === 'animes' || ((item as Movie | Drama).region || '其他') === nav.rankingRegion,
+        );
         return (
           <VideoRankingPage
             key={kind}
             kind={kind}
-            items={items}
+            region={nav.rankingRegion}
+            items={regionItems}
             ids={videoRankings[kind]}
-            onRank={ids => setRankingState({...videoRankings, [kind]: ids})}
+            onRank={ids => setRankingState(prev => {
+              if (!nav.rankingRegion || kind === 'animes') return { ...prev, [kind]: ids };
+              const selected = new Set(ids);
+              return { ...prev, [kind]: [...ids, ...videoRankings[kind].filter(id => !selected.has(id))] };
+            })}
             onBack={() => {
               setContentActiveTab(kind === 'animes' ? 'animeSummary' : 'videoSummary');
               setNav({path: 'CONTENT'});

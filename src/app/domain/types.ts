@@ -253,6 +253,8 @@ export type MovieStatus = '未上映' | '発売前' | '抽選中' | '上映中' 
 export type MovieTicketType = '通常' | '舞台挨拶';
 export type MovieType = '映画' | '舞台' | 'ミュージカル' | 'アニメ劇場版' | 'その他';
 export type MovieAnimeRelationType = '劇場版' | '総集編' | '続編' | 'スピンオフ' | '特別上映' | 'その他';
+export type WorkRegion = '日本' | '中国' | 'その他';
+export const WORK_REGIONS: WorkRegion[] = ['日本', '中国', 'その他'];
 
 export interface MovieLotteryHistoryItem {
   at: string;
@@ -281,6 +283,7 @@ export interface Movie {
   ticketType: MovieTicketType;
   status: MovieStatus;
   websiteUrl?: string;
+  region?: WorkRegion;
 
   // アニメ作品との関連付け（映画側を正として保存し、アニメ側は逆引き表示）
   relatedAnimeId?: string;
@@ -521,6 +524,7 @@ export interface Drama {
   platform?: string;
   totalEpisodes?: number;
   websiteUrl?: string;
+  region?: WorkRegion;
   status: DramaStatus;
   watchStart?: string;
   watchEnd?: string;

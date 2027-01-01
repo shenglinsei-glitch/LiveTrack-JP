@@ -234,6 +234,7 @@ export const normalizeMovieData = (raw: any): Movie => ({
   ticketType: raw?.ticketType || '通常',
   status: raw?.status || '未上映',
   websiteUrl: raw?.websiteUrl,
+  region: ['日本', '中国', 'その他'].includes(raw?.region) ? raw.region : 'その他',
   relatedAnimeId: asString(raw?.relatedAnimeId),
   animeRelationType: raw?.animeRelationType || undefined,
   music: asArray<any>(raw?.music).map(item => ({ ...normalizeSong(item), type: MUSIC_TYPES.includes(item?.type) ? item.type : '主題歌' })),

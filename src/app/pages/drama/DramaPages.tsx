@@ -7,6 +7,8 @@ import {
   DramaRelation,
   DramaStatus,
   Movie,
+  WorkRegion,
+  WORK_REGIONS,
 } from "@/domain/types"
 import {
   deriveDramaStatus,
@@ -76,11 +78,12 @@ export const DramaBadge = ({ status }: { status: string }) => (
 )
 const date = (v?: string) => formatAnnouncementDate(v, "未定")
 
-type DramaSortKey = "date_desc" | "date_asc" | "title" | "status"
+type DramaSortKey = "status_time" | "date_desc" | "date_asc" | "title" | "status"
 const dramaSortOptions: {
   key: DramaSortKey
   label: string
 }[] = [
+  { key: "status_time", label: "ステータス + 日付が近い順" },
   { key: "date_desc", label: "放送開始日が新しい順" },
   { key: "date_asc", label: "放送開始日が古い順" },
   { key: "title", label: "タイトル順" },
@@ -103,7 +106,7 @@ export function DramaListPage({
   onMenuClose: () => void
 }) {
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([])
-  const [sortKey, setSortKey] = useState<DramaSortKey>("date_desc")
+  const [sortKey, setSortKey] = useState<DramaSortKey>("status_time")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const visible = useMemo(
     () =>
@@ -120,10 +123,20 @@ export function DramaListPage({
               DRAMA_STATUSES.indexOf(b.status)
             if (statusDiff) return statusDiff
           }
+          if (sortKey === "status_time") {
+            const statusOrder = (d: Drama) =>
+              DRAMA_STATUSES.indexOf(deriveDramaStatus(d))
+            const statusDiff = statusOrder(a) - statusOrder(b)
+            if (statusDiff) return statusDiff
+          }
           return compareAnnouncementDates(
-            a.startDate,
-            b.startDate,
-            sortKey !== "date_asc",
+            sortKey === "status_time"
+              ? a.watchEnd || a.watchStart || a.startDate
+              : a.startDate,
+            sortKey === "status_time"
+              ? b.watchEnd || b.watchStart || b.startDate
+              : b.startDate,
+            sortKey === "date_desc",
           )
         }),
     [dramas, selectedStatuses, sortKey],
@@ -484,6 +497,18 @@ export function DramaDetailPage({
                 {dateField("放送終了日", "endDate")}
                 {text("放送局・配信サービス", "platform")}
                 {field(
+                  "制作国・地区",
+                  <select
+                    style={dramaInput}
+                    value={form.region || "その他"}
+                    onChange={(e) => set({ region: e.target.value as WorkRegion })}
+                  >
+                    {WORK_REGIONS.map((region) => (
+                      <option key={region} value={region}>{region}</option>
+                    ))}
+                  </select>,
+                )}
+                {field(
                   "話数",
                   <input
                     type="number"
@@ -506,6 +531,7 @@ export function DramaDetailPage({
                 {row("放送開始", date(d.startDate))}
                 {row("放送終了", date(d.endDate))}
                 {row("放送局・配信", d.platform)}
+                {row("制作国・地区", d.region || "その他")}
                 {row(
                   "話数",
                   d.totalEpisodes ? "全" + d.totalEpisodes + "話" : undefined,

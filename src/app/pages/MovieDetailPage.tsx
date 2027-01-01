@@ -5,7 +5,7 @@ import { MusicInfoEditor } from '@/components/music/MusicInfoEditor';
 import { MusicInfoList } from '@/components/music/MusicInfoList';
 import React, { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Actor, Anime, Movie, MovieAnimeRelationType, MovieStatus, MovieTicketType, MovieType } from '@/domain/types';
+import { Actor, Anime, Movie, MovieAnimeRelationType, MovieStatus, MovieTicketType, MovieType, WorkRegion, WORK_REGIONS } from '@/domain/types';
 import { theme } from '@/components/common/theme';
 import { Icons, IconButton } from '@/components/common/IconButton';
 import { GlassCard } from '@/components/common/GlassCard';
@@ -383,6 +383,7 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                 <Field label="料金"><Input value={formData.price?.toString() || ''} onChange={(v) => updateField('price', v ? Number(v) : undefined)} placeholder="0" type="number" suffix="円" /></Field>
                 <Field label="映画ホームページURL"><Input value={formData.websiteUrl || ''} onChange={(v) => updateField('websiteUrl', v)} placeholder="https://..." /></Field>
                 <Field label="Type"><SelectRow options={MOVIE_TYPES} value={formData.type || '映画'} onChange={(v) => updateField('type', v as MovieType)} /></Field>
+                <Field label="制作国・地区"><SelectRow options={WORK_REGIONS} value={formData.region || 'その他'} onChange={(v) => updateField('region', v as WorkRegion)} /></Field>
                 <Field label="チケット種別">{isEditMode ? <SelectRow options={TICKET_TYPES} value={formData.ticketType} onChange={(v) => updateField('ticketType', v as MovieTicketType)} /> : <StaticText>{formData.ticketType}</StaticText>}</Field>
                 <Field label="ステータス">{isEditMode ? <SelectRow options={availableStatuses} value={formData.status} onChange={(v) => updateField('status', v as MovieStatus)} /> : <StaticText>{effectiveStatus}</StaticText>}</Field>
               </Section>
@@ -502,6 +503,10 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movie, actors 
                   <div style={infoItemStyle}>
                     <Label>Type</Label>
                     <Value placeholder="">{formData.type || '映画'}</Value>
+                  </div>
+                  <div style={infoItemStyle}>
+                    <Label>制作国・地区</Label>
+                    <Value placeholder="">{formData.region || 'その他'}</Value>
                   </div>
                   <div style={infoItemStyle}>
                     <Label>チケット種別</Label>

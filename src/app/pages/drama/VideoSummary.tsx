@@ -8,7 +8,7 @@ import {
   Film,
   Tv,
 } from "lucide-react"
-import { Movie, Drama, Anime } from "@/domain/types"
+import { Movie, Drama, Anime, WorkRegion, WORK_REGIONS } from "@/domain/types"
 import {
   moveRank, getAnimeViewingUnits, isWatchedAnime, isWatchedMovie, isWatchedDrama,
 } from "@/domain/drama"
@@ -49,17 +49,28 @@ const countWorks = (groups: (string | undefined)[][]): CountRow[] => {
 type SummaryStat = { label: string; count: number; total: number; unit: string }
 type SummarySeries = { label: string; color: string; dates: (string | undefined)[] }
 type SummaryGroup = { label: string; rows: CountRow[] }
-type SummaryRanking = { kind: RankingKind; count: number }
+type SummaryRanking = {
+  kind: RankingKind
+  count: number
+  regionCounts?: Partial<Record<WorkRegion, number>>
+}
 
 export function VideoSummary({
   movies, dramas, onRank,
 }: {
   movies: Movie[]
   dramas: Drama[]
-  onRank: (kind: RankingKind) => void
+  onRank: (kind: RankingKind, region?: WorkRegion) => void
 }) {
   const watchedMovies = movies.filter(isWatchedMovie)
   const watchedDramas = dramas.filter(isWatchedDrama)
+  const regionCounts = (items: Array<Movie | Drama>) =>
+    Object.fromEntries(
+      WORK_REGIONS.map((region) => [
+        region,
+        items.filter((item) => (item.region || "その他") === region).length,
+      ]),
+    ) as Partial<Record<WorkRegion, number>>
   return (
     <ViewingSummary
       title="鑑賞・視聴統計"
@@ -83,8 +94,8 @@ export function VideoSummary({
         ]) },
       ]}
       rankings={[
-        { kind: "movies", count: watchedMovies.length },
-        { kind: "dramas", count: watchedDramas.length },
+        { kind: "movies", count: watchedMovies.length, regionCounts: regionCounts(watchedMovies) },
+        { kind: "dramas", count: watchedDramas.length, regionCounts: regionCounts(watchedDramas) },
       ]}
       onRank={onRank}
     />
@@ -95,7 +106,7 @@ export function AnimeSummary({
   animes, onRank,
 }: {
   animes: Anime[]
-  onRank: (kind: RankingKind) => void
+  onRank: (kind: RankingKind, region?: WorkRegion) => void
 }) {
   const watchedAnimes = animes.filter(isWatchedAnime)
   const units = animes.flatMap(getAnimeViewingUnits)
@@ -138,7 +149,7 @@ function ViewingSummary({
   series: SummarySeries[]
   groups: SummaryGroup[]
   rankings: SummaryRanking[]
-  onRank: (kind: RankingKind) => void
+  onRank: (kind: RankingKind, region?: WorkRegion) => void
 }) {
   const byYear = new Map<string, number[]>()
   series.forEach((item, index) => {
@@ -212,17 +223,48 @@ function ViewingSummary({
           <Trophy color={theme.colors.primary} size={19} />
           お気に入りランキング
         </h3>
-        {rankings.map(({ kind, count }) => (
-          <button
+        {rankings.map(({ kind, count, regionCounts }) => (
+          <div
             key={kind}
-            style={{ ...compactButton, width: "100%", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", marginTop: 8, textAlign: "left", padding: 14, color: theme.colors.text }}
-            onClick={() => onRank(kind)}
+            style={{
+              ...compactButton,
+              width: "100%",
+              display: "grid",
+              gap: 10,
+              marginTop: 8,
+              padding: 14,
+              color: theme.colors.text,
+            }}
           >
-            <RankingIcon kind={kind} />
-            <span style={{ flex: 1 }}>{rankingLabels[kind]}ランキング</span>
-            <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{count}作品</span>
-            <ChevronRight size={18} />
-          </button>
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <RankingIcon kind={kind} />
+              <span style={{ flex: 1 }}>{rankingLabels[kind]}ランキング</span>
+              <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{count}作品</span>
+            </div>
+            {regionCounts ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+                {WORK_REGIONS.map((region) => (
+                  <button
+                    key={region}
+                    type="button"
+                    style={{ ...compactButton, padding: "7px 4px", fontSize: 11, minWidth: 0 }}
+                    onClick={() => onRank(kind, region)}
+                  >
+                    {region}<span style={{ display: "block", fontSize: 10, opacity: 0.72 }}>{regionCounts[region] || 0}作品</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button
+                type="button"
+                style={{ ...compactButton, width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", color: theme.colors.text }}
+                onClick={() => onRank(kind)}
+              >
+                <span>{rankingLabels[kind]}ランキングを開く</span>
+                <ChevronRight size={18} />
+              </button>
+            )}
+          </div>
         ))}
       </GlassCard>
     </div>
@@ -231,6 +273,7 @@ function ViewingSummary({
 type Work = { id: string; title: string; posterUrl?: string }
 export function VideoRankingPage({
   kind,
+  region,
   items,
   ids,
   onRank,
@@ -238,6 +281,7 @@ export function VideoRankingPage({
   onOpen,
 }: {
   kind: RankingKind
+  region?: WorkRegion
   items: Work[]
   ids: string[]
   onRank: (next: string[]) => void
@@ -278,13 +322,21 @@ export function VideoRankingPage({
       >
         <EditorBackButton onClick={onBack} />
         <h2 style={{ fontSize: 19, fontWeight: 900, flex: 1 }}>
-          {rankingLabels[kind]}ランキング
+          {rankingLabels[kind]}ランキング{region ? `（${region}）` : ""}
         </h2>
         <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>
           {order.length}作品
         </span>
       </div>
-      <div style={{ display: "grid", gap: 9 }}>
+      <div
+        style={{
+          display: "grid",
+          gap: 9,
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+        }}
+      >
         {order.map((id, index) => {
           const w = byId.get(id)!
           return (
@@ -437,6 +489,11 @@ export function VideoRankingPage({
                     }
                     setMoving(id)
                     setTarget(id)
+                  }}
+                  onTouchStart={(e) => {
+                    // Keep iOS Safari from switching a long press to text
+                    // selection when the lower rows are scrolled into view.
+                    e.preventDefault()
                   }}
                   onContextMenu={(e) => e.preventDefault()}
                   onPointerMove={(e) => {
