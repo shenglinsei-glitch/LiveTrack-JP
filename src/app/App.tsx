@@ -1,7 +1,7 @@
 import { DramaDetailPage } from '@/pages/drama/DramaPages';
 import { VideoRankingPage, RankingKind } from '@/pages/drama/VideoSummary';
 import { newDrama, normalizeDrama, emptyRankings, reconcileRankings, isWatchedAnime, isWatchedMovie, isWatchedDrama } from '@/domain/drama';
-import type { Drama, VideoRankings } from '@/domain/types';
+import type { Drama, DramaStatus, VideoRankings } from '@/domain/types';
 import { AttendanceFilters, EMPTY_ATTENDANCE_FILTERS, mergeVenueNames, venueCandidates, venueKey, venueName } from '@/domain/attendance';
 import { MusicContext } from '@/components/music/MusicContext';
 import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
@@ -9,7 +9,7 @@ import { toggleFavorite, uniqueSongs, unlinkArtistMusic } from '@/domain/music';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { normalizeArtistData, normalizeExhibitionData, normalizeMovieData, normalizeActorData, normalizeAnimeData, normalizeGachaData } from '@/utils/data';
 import { safeSave, safeGet } from '@/utils/storage';
-import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, Actor, Anime, AnimeExtraField, Gacha, TagMasters, WorkRegion } from '@/domain/types';
+import { PageId, Artist, Tour, DisplaySettings, Status, Concert, ConcertLotteryRound, Exhibition, Movie, MovieStatus, Actor, Anime, AnimeStatus, AnimeExtraField, Gacha, TagMasters, WorkRegion } from '@/domain/types';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { ArtistListPage } from '@/pages/ArtistListPage';
@@ -113,6 +113,9 @@ export default function App() {
 
   const [contentActiveTab, setContentActiveTab] = useState('artists');
   const [attendanceFilters, setAttendanceFilters] = useState<AttendanceFilters>(EMPTY_ATTENDANCE_FILTERS);
+  const [movieStatusFilter, setMovieStatusFilter] = useState<MovieStatus[] | undefined>(undefined);
+  const [animeStatusFilter, setAnimeStatusFilter] = useState<AnimeStatus[] | undefined>(undefined);
+  const [dramaStatusFilter, setDramaStatusFilter] = useState<DramaStatus[] | undefined>(undefined);
 
   const [displaySettings, setDisplaySettings] = useState<DisplaySettings>(() => {
     return safeGet<DisplaySettings>(STORAGE_KEYS.DISPLAY_SETTINGS, { showAttended: true, showSkipped: true });
@@ -691,6 +694,12 @@ export default function App() {
             dramas={dramas}
             activeTab={contentActiveTab}
             onTabChange={setContentActiveTab}
+            movieStatusFilter={movieStatusFilter}
+            onMovieStatusFilterChange={setMovieStatusFilter}
+            animeStatusFilter={animeStatusFilter}
+            onAnimeStatusFilterChange={setAnimeStatusFilter}
+            dramaStatusFilter={dramaStatusFilter}
+            onDramaStatusFilterChange={setDramaStatusFilter}
             attendanceFilters={attendanceFilters}
             onAttendanceFiltersChange={setAttendanceFilters}
             venues={concertVenues}

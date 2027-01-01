@@ -97,6 +97,8 @@ export function DramaListPage({
   onImport,
   isMenuOpenExternally,
   onMenuClose,
+  selectedStatuses,
+  onSelectedStatusesChange,
 }: {
   dramas: Drama[]
   onOpen: (id: string) => void
@@ -104,8 +106,15 @@ export function DramaListPage({
   onImport: (data: any) => void
   isMenuOpenExternally: boolean
   onMenuClose: () => void
+  selectedStatuses?: DramaStatus[]
+  onSelectedStatusesChange?: (statuses: DramaStatus[] | undefined) => void
 }) {
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([])
+  const [internalSelectedStatuses, setInternalSelectedStatuses] = useState<DramaStatus[]>([])
+  const currentSelectedStatuses = onSelectedStatusesChange ? (selectedStatuses || []) : internalSelectedStatuses
+  const setSelectedStatuses = (next: DramaStatus[]) => {
+    if (onSelectedStatusesChange) onSelectedStatusesChange(next.length ? next : undefined)
+    else setInternalSelectedStatuses(next)
+  }
   const [sortKey, setSortKey] = useState<DramaSortKey>("status_time")
   const fileInputRef = useRef<HTMLInputElement>(null)
   const visible = useMemo(
@@ -113,7 +122,7 @@ export function DramaListPage({
       dramas
         .filter(
           (d) =>
-            !selectedStatuses.length || selectedStatuses.includes(d.status),
+            !currentSelectedStatuses.length || currentSelectedStatuses.includes(d.status),
         )
         .sort((a, b) => {
           if (sortKey === "title") return a.title.localeCompare(b.title, "ja")
@@ -139,16 +148,14 @@ export function DramaListPage({
             sortKey === "date_desc",
           )
         }),
-    [dramas, selectedStatuses, sortKey],
+    [dramas, currentSelectedStatuses, sortKey],
   )
 
-  const toggleStatus = (status: string) => {
-    setSelectedStatuses((current) => {
-      const next = current.includes(status)
-        ? current.filter((s) => s !== status)
-        : [...current, status]
-      return next.length === DRAMA_STATUSES.length ? [] : next
-    })
+  const toggleStatus = (status: DramaStatus) => {
+    const next = currentSelectedStatuses.includes(status)
+      ? currentSelectedStatuses.filter((s) => s !== status)
+      : [...currentSelectedStatuses, status]
+    setSelectedStatuses(next.length === DRAMA_STATUSES.length ? [] : next)
   }
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -223,14 +230,14 @@ export function DramaListPage({
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <SmallChip
                       label="すべて"
-                      active={!selectedStatuses.length}
+                      active={!currentSelectedStatuses.length}
                       onClick={() => setSelectedStatuses([])}
                     />
                     {DRAMA_STATUSES.map((status) => (
                       <SmallChip
                         key={status}
                         label={status}
-                        active={selectedStatuses.includes(status)}
+                        active={currentSelectedStatuses.includes(status)}
                         onClick={() => toggleStatus(status)}
                       />
                     ))}

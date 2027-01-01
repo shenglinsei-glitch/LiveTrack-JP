@@ -24,6 +24,12 @@ import { deriveGachaStatus } from '@/utils/gacha';
 interface ContentPageProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
+  movieStatusFilter?: MovieStatus[];
+  onMovieStatusFilterChange?: (statuses: MovieStatus[] | undefined) => void;
+  dramaStatusFilter?: DramaStatus[];
+  onDramaStatusFilterChange?: (statuses: DramaStatus[] | undefined) => void;
+  animeStatusFilter?: AnimeStatus[];
+  onAnimeStatusFilterChange?: (statuses: AnimeStatus[] | undefined) => void;
   attendanceFilters: AttendanceFilters;
   onAttendanceFiltersChange: (filters: AttendanceFilters) => void;
   venues: string[];
@@ -531,8 +537,15 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const [isVideoToolsOpen, setIsVideoToolsOpen] = useState(false);
   const [isAnimeToolsOpen, setIsAnimeToolsOpen] = useState(false);
   const [isGachaToolsOpen, setIsGachaToolsOpen] = useState(false);
-  const [movieStatusFilter, setMovieStatusFilter] = useState<MovieStatus[] | undefined>(undefined);
-  const [animeStatusFilter, setAnimeStatusFilter] = useState<AnimeStatus[] | undefined>(undefined);
+  const [internalMovieStatusFilter, setInternalMovieStatusFilter] = useState<MovieStatus[] | undefined>(undefined);
+  const [internalAnimeStatusFilter, setInternalAnimeStatusFilter] = useState<AnimeStatus[] | undefined>(undefined);
+  const [internalDramaStatusFilter, setInternalDramaStatusFilter] = useState<DramaStatus[] | undefined>(undefined);
+  const movieStatusFilter = props.onMovieStatusFilterChange ? props.movieStatusFilter : internalMovieStatusFilter;
+  const animeStatusFilter = props.onAnimeStatusFilterChange ? props.animeStatusFilter : internalAnimeStatusFilter;
+  const dramaStatusFilter = props.onDramaStatusFilterChange ? props.dramaStatusFilter : internalDramaStatusFilter;
+  const setMovieStatusFilter = props.onMovieStatusFilterChange || setInternalMovieStatusFilter;
+  const setAnimeStatusFilter = props.onAnimeStatusFilterChange || setInternalAnimeStatusFilter;
+  const setDramaStatusFilter = props.onDramaStatusFilterChange || setInternalDramaStatusFilter;
 
   const isCompact = typeof window !== 'undefined' && window.innerWidth <= 480;
   const topNavHeight = isCompact ? 40 : 44;
@@ -865,6 +878,8 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             onImport={props.onImportData}
             isMenuOpenExternally={isVideoToolsOpen}
             onMenuClose={() => setIsVideoToolsOpen(false)}
+            selectedStatuses={dramaStatusFilter}
+            onSelectedStatusesChange={setDramaStatusFilter}
           />
         )}
         {leafTab === 'videoSummary' && <>
