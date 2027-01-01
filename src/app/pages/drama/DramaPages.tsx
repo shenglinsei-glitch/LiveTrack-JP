@@ -138,6 +138,8 @@ export function DramaListPage({
             const statusDiff = statusOrder(a) - statusOrder(b)
             if (statusDiff) return statusDiff
           }
+          const status = deriveDramaStatus(a)
+          const descending = !["視聴予定"].includes(status)
           return compareAnnouncementDates(
             sortKey === "status_time"
               ? a.watchEnd || a.watchStart || a.startDate
@@ -145,7 +147,7 @@ export function DramaListPage({
             sortKey === "status_time"
               ? b.watchEnd || b.watchStart || b.startDate
               : b.startDate,
-            sortKey === "date_desc",
+            sortKey === "date_desc" || (sortKey === "status_time" && descending),
           )
         }),
     [dramas, currentSelectedStatuses, sortKey],
@@ -278,7 +280,7 @@ export function DramaListPage({
       emptyLabel="ドラマ情報がありません。"
     >
       {visible.map((d) => (
-        <MovieCard key={d.id} drama={d} onClick={() => onOpen(d.id)} compact />
+        <MovieCard key={d.id} drama={d} onClick={() => onOpen(d.id)} compact dramaListDateOnly />
       ))}
     </MovieListLayout>
   )

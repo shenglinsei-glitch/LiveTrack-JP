@@ -69,7 +69,14 @@ export const AnimesPage: React.FC<AnimesPageProps> = ({ animes, onOpenDetail, on
         const ib = ANIME_STATUS_PRIORITY.indexOf(deriveAnimeStatus(b));
         const statusDiff = (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
         if (statusDiff) return statusDiff;
-        if (sortKey === 'status_time') return compareAnnouncementDates(getDate(a), getDate(b));
+        if (sortKey === 'status_time') {
+          // For upcoming statuses, the nearest upcoming date comes first.
+          // For already airing/watched statuses, the latest date is nearest
+          // to today and should come first (e.g. 2010 before 2005).
+          const status = deriveAnimeStatus(a);
+          const descending = !['放送前', '放送中', '視聴予定'].includes(status);
+          return compareAnnouncementDates(getDate(a), getDate(b), descending);
+        }
         const dateA = getDate(a), dateB = getDate(b);
         if (deriveAnimeStatus(a) === '放送前' || statusesWithPartialDates.has(deriveAnimeStatus(a))) return compareAnnouncementDates(dateA, dateB);
         return getBroadcastSortValue(a) - getBroadcastSortValue(b) || compareAnnouncementDates(dateA, dateB);

@@ -17,6 +17,7 @@ interface MovieCardProps {
   hideMeta?: boolean;
   asEntryCard?: boolean;
   compact?: boolean;
+  dramaListDateOnly?: boolean;
 }
 
 const fmtDate = (date?: string) => formatAnnouncementDate(date);
@@ -32,6 +33,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
   hideMeta = false,
   asEntryCard = false,
   compact = true,
+  dramaListDateOnly = false,
 }) => {
   const displayImage = imageUrl || movie?.posterUrl || drama?.posterUrl;
   const displayTitle = overrideTitle || movie?.title || drama?.title || '';
@@ -46,11 +48,15 @@ export const MovieCard: React.FC<MovieCardProps> = ({
       ? `鑑賞日：${fmtDate(movie.watchDate)}`
       : `公開日：${fmtDate(movie.releaseDate)}`
     : drama && !hideMeta
-      ? [
-          `放送開始日：${fmtDate(drama.startDate)}`,
-          drama.totalEpisodes ? `全${drama.totalEpisodes}話` : '',
-          drama.platform,
-        ].filter(Boolean).join(' · ')
+      ? dramaListDateOnly
+        ? (drama.startDate || drama.endDate
+          ? `${fmtDate(drama.startDate)} ～ ${drama.endDate ? fmtDate(drama.endDate) : ''}`
+          : '放送日未定')
+        : [
+            `放送開始日：${fmtDate(drama.startDate)}`,
+            drama.totalEpisodes ? `全${drama.totalEpisodes}話` : '',
+            drama.platform,
+          ].filter(Boolean).join(' · ')
       : null;
 
   const dramaStatus = drama ? deriveDramaStatus(drama) : undefined;
