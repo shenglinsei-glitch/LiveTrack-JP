@@ -78,11 +78,14 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
   }, [movies, sortKey, currentSelectedStatuses]);
 
   const toggleStatus = (status: MovieStatus) => {
-    const base = currentSelectedStatuses && currentSelectedStatuses.length ? currentSelectedStatuses : MOVIE_STATUSES;
-    const next = new Set<MovieStatus>(base);
-    if (next.has(status)) next.delete(status);
-    else next.add(status);
-    updateSelectedStatuses(next.size === 0 || next.size === MOVIE_STATUSES.length ? undefined : Array.from(next));
+    if (!currentSelectedStatuses || currentSelectedStatuses.length === 0) {
+      updateSelectedStatuses([status]);
+      return;
+    }
+    const next = currentSelectedStatuses.includes(status)
+      ? currentSelectedStatuses.filter((item) => item !== status)
+      : [...currentSelectedStatuses, status];
+    updateSelectedStatuses(next.length ? next : undefined);
   };
   const selectAllStatuses = () => updateSelectedStatuses(undefined);
 
@@ -120,9 +123,9 @@ export const MoviesPage: React.FC<MoviesPageProps> = ({ movies, onOpenDetail, on
               <section style={{ borderTop: '0.5px solid rgba(0,0,0,0.1)', paddingTop: 16 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: theme.colors.textSecondary, marginBottom: 8 }}>ステータス絞り込み</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <SmallChip label="すべて" active={!currentSelectedStatuses} onClick={selectAllStatuses} />
+                  <SmallChip label="すべて" active={!currentSelectedStatuses || currentSelectedStatuses.length === 0} onClick={selectAllStatuses} />
                   {MOVIE_STATUSES.map((status) => (
-                    <SmallChip key={status} label={status} active={!currentSelectedStatuses || currentSelectedStatuses.includes(status)} onClick={() => toggleStatus(status)} />
+                    <SmallChip key={status} label={status} active={!!currentSelectedStatuses?.includes(status)} onClick={() => toggleStatus(status)} />
                   ))}
                 </div>
               </section>
