@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from "react"
+import React, { useState, useRef } from "react"
 import {
   ArrowUp,
   ArrowDown,
@@ -8,142 +8,181 @@ import {
   Film,
   Tv,
 } from "lucide-react"
-import { Movie, Drama } from "@/domain/types"
-import { moveRank } from "@/domain/drama"
+import { Movie, Drama, Anime } from "@/domain/types"
+import {
+  moveRank, getAnimeViewingUnits, isWatchedAnime, isWatchedMovie, isWatchedDrama,
+} from "@/domain/drama"
 import { GlassCard } from "@/components/common/GlassCard"
 import { DetailPageLayout } from "@/components/detail/DetailPageLayout"
 import { EditorBackButton } from "@/components/common/EditorBackButton"
 import { RemoteImage } from "@/components/RemoteImage"
-import { dramaButton } from "./DramaPages"
+import { compactButton } from "../anime-detail/AnimeEditSections"
 import { theme } from "@/components/common/theme"
-export type RankingKind = "movies" | "dramas"
+export type RankingKind = "movies" | "dramas" | "animes"
+const rankingLabels: Record<RankingKind, string> = {
+  movies: "映画",
+  dramas: "ドラマ",
+  animes: "アニメ",
+}
+const RankingIcon = ({ kind }: { kind: RankingKind }) =>
+  kind === "movies" ? <Film size={19} /> : <Tv size={19} />
+
+type CountRow = { name: string; count: number }
+const countWorks = (groups: (string | undefined)[][]): CountRow[] => {
+  const counts = new Map<string, CountRow>()
+  for (const group of groups) {
+    const unique = new Map<string, string>()
+    for (const value of group) {
+      const name = value?.trim()
+      if (name) unique.set(name.toLowerCase(), name)
+    }
+    for (const [key, name] of unique) {
+      const old = counts.get(key)
+      counts.set(key, { name: old?.name || name, count: (old?.count || 0) + 1 })
+    }
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja"))
+    .slice(0, 5)
+}
+
+type SummaryStat = { label: string; count: number; total: number; unit: string }
+type SummarySeries = { label: string; color: string; dates: (string | undefined)[] }
+type SummaryGroup = { label: string; rows: CountRow[] }
+type SummaryRanking = { kind: RankingKind; count: number }
+
 export function VideoSummary({
-  movies,
-  dramas,
-  onRank,
+  movies, dramas, onRank,
 }: {
   movies: Movie[]
   dramas: Drama[]
   onRank: (kind: RankingKind) => void
 }) {
-  const watchedMovies = movies.filter((m) => m.status === "鑑賞済み")
-  const watchedDramas = dramas.filter((d) => d.status === "視聴済み")
-  const years = useMemo(() => {
-    const map = new Map<string, { movies: number; dramas: number }>()
-    for (const [kind, items] of [
-      ["movies", watchedMovies.map((m) => m.watchDate)],
-      ["dramas", watchedDramas.map((d) => d.watchEnd)],
-    ] as const)
-      for (const date of items) {
-        const year = date?.match(/^\d{4}/)?.[0] || "年不明"
-        const row = map.get(year) || { movies: 0, dramas: 0 }
-        row[kind]++
-        map.set(year, row)
-      }
-    return [...map.entries()].sort(([a], [b]) =>
-      a === "年不明" ? 1 : b === "年不明" ? -1 : b.localeCompare(a),
-    )
-  }, [movies, dramas])
-  const countPeople = (groups: string[][]) => {
-    const counts = new Map<string, { name: string; count: number }>()
-    for (const group of groups)
-      for (const name of new Set(group.map((n) => n.trim()).filter(Boolean))) {
-        const key = name.toLowerCase(),
-          old = counts.get(key)
-        counts.set(key, {
-          name: old?.name || name,
-          count: (old?.count || 0) + 1,
-        })
-      }
-    return [...counts.values()]
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja"))
-      .slice(0, 5)
-  }
-  const castCounts = countPeople([
-    ...movies.map((m) => m.actors || []),
-    ...dramas.map((d) => d.cast.map((c) => c.name)),
-  ])
-  const musicCounts = countPeople([
-    ...movies.map((m) => (m.music || []).map((s) => s.artistName)),
-    ...dramas.map((d) => d.music.map((s) => s.artistName)),
-  ])
-  const max = Math.max(1, ...years.map(([, r]) => Math.max(r.movies, r.dramas)))
+  const watchedMovies = movies.filter(isWatchedMovie)
+  const watchedDramas = dramas.filter(isWatchedDrama)
+  return (
+    <ViewingSummary
+      title="鑑賞・視聴統計"
+      stats={[
+        { label: "映画", count: watchedMovies.length, total: movies.length, unit: "作品" },
+        { label: "ドラマ", count: watchedDramas.length, total: dramas.length, unit: "作品" },
+      ]}
+      yearTitle="年別の鑑賞・視聴数"
+      series={[
+        { label: "映画", color: theme.colors.error, dates: watchedMovies.map(m => m.watchDate) },
+        { label: "ドラマ", color: theme.colors.primary, dates: watchedDramas.map(d => d.watchEnd) },
+      ]}
+      groups={[
+        { label: "出演者", rows: countWorks([
+          ...watchedMovies.map(m => m.actors || []),
+          ...watchedDramas.map(d => d.cast.map(c => c.name)),
+        ]) },
+        { label: "主題歌・楽曲アーティスト", rows: countWorks([
+          ...watchedMovies.map(m => (m.music || []).map(s => s.artistName)),
+          ...watchedDramas.map(d => d.music.map(s => s.artistName)),
+        ]) },
+      ]}
+      rankings={[
+        { kind: "movies", count: watchedMovies.length },
+        { kind: "dramas", count: watchedDramas.length },
+      ]}
+      onRank={onRank}
+    />
+  )
+}
+
+export function AnimeSummary({
+  animes, onRank,
+}: {
+  animes: Anime[]
+  onRank: (kind: RankingKind) => void
+}) {
+  const watchedAnimes = animes.filter(isWatchedAnime)
+  const units = animes.flatMap(getAnimeViewingUnits)
+  const watchedUnits = units.filter(unit => unit.status === "視聴済み")
+  const watchedByWork = watchedAnimes.map(anime => ({
+    anime,
+    units: getAnimeViewingUnits(anime).filter(unit => unit.status === "視聴済み"),
+  }))
+  return (
+    <ViewingSummary
+      title="視聴統計"
+      stats={[
+        { label: "アニメ", count: watchedAnimes.length, total: animes.length, unit: "作品" },
+        { label: "シーズン・単独作品", count: watchedUnits.length, total: units.length, unit: "件" },
+      ]}
+      yearTitle="放送開始年別の視聴済み数"
+      series={[
+        { label: "アニメ", color: theme.colors.primary, dates: watchedUnits.map(unit => unit.startDate) },
+      ]}
+      groups={[
+        { label: "制作会社", rows: countWorks(watchedByWork.map(({ anime, units }) =>
+          units.map(unit => unit.studio || anime.studio))) },
+        { label: "監督", rows: countWorks(watchedByWork.map(({ anime, units }) =>
+          units.map(unit => unit.director || anime.director))) },
+        { label: "主題歌・楽曲アーティスト", rows: countWorks(watchedByWork.map(({ units }) =>
+          units.flatMap(unit => [...(unit.openingSongs || []), ...(unit.endingSongs || [])].map(song => song.artistName)))) },
+      ]}
+      rankings={[{ kind: "animes", count: watchedAnimes.length }]}
+      onRank={onRank}
+    />
+  )
+}
+
+function ViewingSummary({
+  title, stats, yearTitle, series, groups, rankings, onRank,
+}: {
+  title: string
+  stats: SummaryStat[]
+  yearTitle: string
+  series: SummarySeries[]
+  groups: SummaryGroup[]
+  rankings: SummaryRanking[]
+  onRank: (kind: RankingKind) => void
+}) {
+  const byYear = new Map<string, number[]>()
+  series.forEach((item, index) => {
+    for (const date of item.dates) {
+      const year = date?.match(/^\d{4}/)?.[0] || "年不明"
+      const row = byYear.get(year) || series.map(() => 0)
+      row[index]++
+      byYear.set(year, row)
+    }
+  })
+  const years = [...byYear.entries()].sort(([a], [b]) =>
+    a === "年不明" ? 1 : b === "年不明" ? -1 : b.localeCompare(a)
+  )
+  const max = Math.max(1, ...years.flatMap(([, counts]) => counts))
   return (
     <div style={{ display: "grid", gap: 16, paddingBottom: 100 }}>
       <GlassCard>
-        <h3 style={{ fontSize: 16, fontWeight: 900, marginBottom: 14 }}>
-          鑑賞・視聴統計
-        </h3>
-        <div
-          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
-        >
-          {([
-            ["映画", watchedMovies.length, movies.length],
-            ["ドラマ", watchedDramas.length, dramas.length],
-          ] as const).map(([label, n, total]) => (
-            <div
-              key={label}
-              style={{
-                background: "rgba(83,190,232,.09)",
-                borderRadius: 16,
-                padding: 14,
-              }}
-            >
-              <div style={{ fontSize: 12, color: theme.colors.textSecondary }}>
-                {label}
-              </div>
+        <h3 style={{ fontSize: 16, fontWeight: 900, marginBottom: 14 }}>{title}</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+          {stats.map(({ label, count, total, unit }) => (
+            <div key={label} style={{ background: "rgba(83,190,232,.09)", borderRadius: 16, padding: 14 }}>
+              <div style={{ fontSize: 12, color: theme.colors.textSecondary }}>{label}</div>
               <div style={{ fontSize: 26, fontWeight: 900 }}>
-                {n}
-                <small style={{ fontSize: 12 }}> / {total} 作品</small>
+                {count}<small style={{ fontSize: 12 }}> / {total} {unit}</small>
               </div>
             </div>
           ))}
         </div>
         {years.length > 0 && (
           <div style={{ marginTop: 18 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>
-              年別の鑑賞・視聴数
-            </div>
-            <div
-              style={{
-                fontSize: 11,
-                color: theme.colors.textSecondary,
-                marginBottom: 8,
-              }}
-            >
-              <span style={{ color: theme.colors.error }}>● 映画</span>　
-              <span style={{ color: theme.colors.primary }}>● ドラマ</span>
-            </div>
-            {years.map(([year, r]) => (
-              <div
-                key={year}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "55px 1fr",
-                  gap: 8,
-                  alignItems: "center",
-                  marginBottom: 9,
-                }}
-              >
+            <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>{yearTitle}</div>
+            {series.length > 1 && (
+              <div style={{ fontSize: 11, color: theme.colors.textSecondary, marginBottom: 8, display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {series.map(item => <span key={item.label} style={{ color: item.color }}>● {item.label}</span>)}
+              </div>
+            )}
+            {years.map(([year, counts]) => (
+              <div key={year} style={{ display: "grid", gridTemplateColumns: "55px minmax(0, 1fr)", gap: 8, alignItems: "center", marginBottom: 9 }}>
                 <span style={{ fontSize: 12 }}>{year}</span>
                 <div style={{ display: "grid", gap: 4 }}>
-                  {([
-                    ["movies", theme.colors.error],
-                    ["dramas", theme.colors.primary],
-                  ] as const).map(([k, c]) => (
-                    <div
-                      key={k}
-                      style={{ display: "flex", alignItems: "center", gap: 6 }}
-                    >
-                      <div
-                        style={{
-                          height: 8,
-                          width: (r[k] / max) * 85 + "%",
-                          background: c,
-                          borderRadius: 8,
-                        }}
-                      />
-                      <small>{r[k]}</small>
+                  {series.map((item, index) => (
+                    <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ height: 8, width: counts[index] / max * 85 + "%", background: item.color, borderRadius: 8 }} />
+                      <small>{counts[index]}</small>
                     </div>
                   ))}
                 </div>
@@ -152,86 +191,36 @@ export function VideoSummary({
           </div>
         )}
       </GlassCard>
-      {(castCounts.length > 0 || musicCounts.length > 0) && (
+      {groups.some(group => group.rows.length > 0) && (
         <GlassCard>
-          <h3 style={{ fontSize: 16, fontWeight: 900, marginBottom: 10 }}>
-            登録作品の集計
-          </h3>
-          {([
-            ["出演者", castCounts],
-            ["主題歌・楽曲アーティスト", musicCounts],
-          ] as const).map(
-            ([label, rows]) =>
-              rows.length > 0 && (
-                <div key={label} style={{ marginBottom: 12 }}>
-                  <h4
-                    style={{
-                      fontSize: 13,
-                      color: theme.colors.textSecondary,
-                      fontWeight: 800,
-                      margin: "8px 0",
-                    }}
-                  >
-                    {label}
-                  </h4>
-                  {rows.map((r) => (
-                    <div
-                      key={r.name}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        fontSize: 13,
-                        padding: "5px 0",
-                      }}
-                    >
-                      <span style={{ overflowWrap: "anywhere" }}>{r.name}</span>
-                      <span style={{ flexShrink: 0 }}>{r.count}作品</span>
-                    </div>
-                  ))}
+          <h3 style={{ fontSize: 16, fontWeight: 900, marginBottom: 10 }}>視聴済み作品の集計</h3>
+          {groups.filter(group => group.rows.length > 0).map(({ label, rows }) => (
+            <div key={label} style={{ marginBottom: 12 }}>
+              <h4 style={{ fontSize: 13, color: theme.colors.textSecondary, fontWeight: 800, margin: "8px 0" }}>{label}</h4>
+              {rows.map(row => (
+                <div key={row.name} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, padding: "5px 0" }}>
+                  <span style={{ overflowWrap: "anywhere" }}>{row.name}</span>
+                  <span style={{ flexShrink: 0 }}>{row.count}作品</span>
                 </div>
-              ),
-          )}
+              ))}
+            </div>
+          ))}
         </GlassCard>
       )}
       <GlassCard>
-        <h3
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "center",
-            fontSize: 16,
-            fontWeight: 900,
-            marginBottom: 12,
-          }}
-        >
+        <h3 style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 16, fontWeight: 900, marginBottom: 12 }}>
           <Trophy color={theme.colors.primary} size={19} />
           お気に入りランキング
         </h3>
-        {(["movies", "dramas"] as const).map((k) => (
+        {rankings.map(({ kind, count }) => (
           <button
-            key={k}
-            style={{
-              ...dramaButton,
-              width: "100%",
-              display: "flex",
-              gap: 12,
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginTop: 8,
-              textAlign: "left",
-              padding: 14,
-              color: theme.colors.text,
-            }}
-            onClick={() => onRank(k)}
+            key={kind}
+            style={{ ...compactButton, width: "100%", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", marginTop: 8, textAlign: "left", padding: 14, color: theme.colors.text }}
+            onClick={() => onRank(kind)}
           >
-            {k === "movies" ? <Film size={19} /> : <Tv size={19} />}
-            <span style={{ flex: 1 }}>
-              {k === "movies" ? "映画" : "ドラマ"}ランキング
-            </span>
-            <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>
-              {k === "movies" ? movies.length : dramas.length}作品
-            </span>
+            <RankingIcon kind={kind} />
+            <span style={{ flex: 1 }}>{rankingLabels[kind]}ランキング</span>
+            <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{count}作品</span>
             <ChevronRight size={18} />
           </button>
         ))}
@@ -289,7 +278,7 @@ export function VideoRankingPage({
       >
         <EditorBackButton onClick={onBack} />
         <h2 style={{ fontSize: 19, fontWeight: 900, flex: 1 }}>
-          {kind === "movies" ? "映画" : "ドラマ"}ランキング
+          {rankingLabels[kind]}ランキング
         </h2>
         <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>
           {order.length}作品
@@ -382,11 +371,7 @@ export function VideoRankingPage({
                           flexShrink: 0,
                         }}
                       >
-                        {kind === "movies" ? (
-                          <Film size={19} />
-                        ) : (
-                          <Tv size={19} />
-                        )}
+                        <RankingIcon kind={kind} />
                       </div>
                     }
                   />
@@ -405,7 +390,7 @@ export function VideoRankingPage({
                     aria-label={w.title + "を上へ"}
                     disabled={index === 0}
                     style={{
-                      ...dramaButton,
+                      ...compactButton,
                       padding: 3,
                       opacity: index === 0 ? 0.25 : 1,
                     }}
@@ -417,7 +402,7 @@ export function VideoRankingPage({
                     aria-label={w.title + "を下へ"}
                     disabled={index === order.length - 1}
                     style={{
-                      ...dramaButton,
+                      ...compactButton,
                       padding: 3,
                       opacity: index === order.length - 1 ? 0.25 : 1,
                     }}
@@ -430,7 +415,7 @@ export function VideoRankingPage({
                   type="button"
                   aria-label={w.title + "をドラッグして並び替え"}
                   style={{
-                    ...dramaButton,
+                    ...compactButton,
                     padding: "9px 4px",
                     touchAction: "none",
                     cursor: "grab",
@@ -492,7 +477,7 @@ export function VideoRankingPage({
             color: theme.colors.textSecondary,
           }}
         >
-          作品を登録するとここに追加されます。
+          {kind === "movies" ? "鑑賞済み" : "視聴済み"}の作品がここに追加されます。
         </div>
       )}
       {jump && (
@@ -529,11 +514,11 @@ export function VideoRankingPage({
             <div
               style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}
             >
-              <button style={dramaButton} onClick={() => setJump(null)}>
+              <button style={compactButton} onClick={() => setJump(null)}>
                 キャンセル
               </button>
               <button
-                style={dramaButton}
+                style={compactButton}
                 disabled={
                   !/^\d+$/.test(jump.value) ||
                   +jump.value < 1 ||

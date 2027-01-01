@@ -1,5 +1,5 @@
 import { DramaListPage } from '@/pages/drama/DramaPages';
-import { VideoSummary, RankingKind } from '@/pages/drama/VideoSummary';
+import { VideoSummary, AnimeSummary, RankingKind } from '@/pages/drama/VideoSummary';
 import { broadcastStatus } from '@/domain/drama';
 import type { Drama } from '@/domain/types';
 import { isExactDate, formatPartialDate } from '@/domain/partialDate';
@@ -77,13 +77,13 @@ interface ContentPageProps {
   onImport: (data: any) => void;
 }
 
-type LeafTab = 'attendance' | 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'dramas' | 'videoSummary' | 'actors' | 'animes' | 'gachas';
+type LeafTab = 'attendance' | 'artists' | 'concerts' | 'exhibitions' | 'movies' | 'dramas' | 'videoSummary' | 'actors' | 'animes' | 'animeSummary' | 'gachas';
 type TopTab = 'music' | 'exhibitions' | 'movies' | 'animes' | 'gachas';
 
 const getTopTab = (leaf: string): TopTab => {
   if (leaf === 'exhibitions') return 'exhibitions';
   if (['movies','actors','dramas','videoSummary'].includes(leaf)) return 'movies';
-  if (leaf === 'animes') return 'animes';
+  if (leaf === 'animes' || leaf === 'animeSummary') return 'animes';
   if (leaf === 'gachas') return 'gachas';
   return 'music';
 };
@@ -166,6 +166,7 @@ const SEARCH_CONTEXT_LABELS: Record<LeafTab, string> = {
   videoSummary: '映像作品',
   actors: '出演者',
   animes: 'アニメ',
+  animeSummary: 'アニメ',
   gachas: 'ガチャ',
 };
 
@@ -432,7 +433,7 @@ const buildSearchContext = (args: {
     };
   }
 
-  if (args.leafTab === 'animes') {
+  if (args.leafTab === 'animes' || args.leafTab === 'animeSummary') {
     return {
       ...base,
       results: (args.animes || []).map((anime) => {
@@ -536,7 +537,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
   const secondaryGap = isCompact ? 16 : 9;
   const contentReservedHeight = topNavHeight + secondaryGap + 26;
 
-  const leafTab = (['artists', 'concerts', 'attendance', 'exhibitions', 'movies', 'dramas', 'videoSummary', 'actors', 'animes', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
+  const leafTab = (['artists', 'concerts', 'attendance', 'exhibitions', 'movies', 'dramas', 'videoSummary', 'actors', 'animes', 'animeSummary', 'gachas'].includes(props.activeTab) ? props.activeTab : 'artists') as LeafTab;
   const topTab = getTopTab(leafTab);
 
   const closeAllMenus = () => {
@@ -577,7 +578,7 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
       setIsExhibitionToolsOpen(false);
       setIsAnimeToolsOpen(false);
       setIsGachaToolsOpen(false);
-    } else if (leafTab === 'animes') {
+    } else if (leafTab === 'animes' || leafTab === 'animeSummary') {
       setIsAnimeToolsOpen(v => !v);
       setIsArtistToolsOpen(false);
       setIsConcertToolsOpen(false);
@@ -747,7 +748,13 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
       <SecondaryDivider />
       <SegmentButton active={leafTab === 'actors'} onClick={() => { closeAllMenus(); props.onTabChange('actors'); }}>出演者</SegmentButton>
       <SecondaryDivider />
-      <SegmentButton active={leafTab === 'videoSummary'} onClick={() => { closeAllMenus(); props.onTabChange('videoSummary'); }}>まとめ</SegmentButton>
+      <SegmentButton active={leafTab === 'videoSummary'} onClick={() => { closeAllMenus(); props.onTabChange('videoSummary'); }}>視聴記録</SegmentButton>
+    </div>
+  ) : topTab === 'animes' ? (
+    <div style={secondaryTabsStyle}>
+      <SegmentButton active={leafTab === 'animes'} onClick={() => { closeAllMenus(); props.onTabChange('animes'); }}>作品</SegmentButton>
+      <SecondaryDivider />
+      <SegmentButton active={leafTab === 'animeSummary'} onClick={() => { closeAllMenus(); props.onTabChange('animeSummary'); }}>視聴記録</SegmentButton>
     </div>
   ) : null;
 
@@ -890,6 +897,21 @@ export const ContentPage: React.FC<ContentPageProps> = (props) => {
             onMenuClose={() => setIsAnimeToolsOpen(false)}
             hideHeader={true}
           />
+        )}
+        {leafTab === 'animeSummary' && (
+          <>
+            <AnimesPage
+              animes={props.animes}
+              onOpenDetail={props.onOpenAnimeDetail}
+              onExport={props.onExport}
+              onImport={props.onImportData}
+              isMenuOpenExternally={isAnimeToolsOpen}
+              onMenuClose={() => setIsAnimeToolsOpen(false)}
+              hideHeader
+              menuOnly
+            />
+            <AnimeSummary animes={props.animes} onRank={props.onOpenRanking} />
+          </>
         )}
         {leafTab === 'gachas' && (
           <GachasPage

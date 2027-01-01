@@ -2,6 +2,8 @@ import type {
   Drama,
   DramaStatus,
   AnimeStatus,
+  Anime,
+  Season,
   VideoRankings,
   Movie,
   CalendarEvent,
@@ -194,9 +196,19 @@ export const dramaStatusItems = (dramas: Drama[]): StatusItem[] =>
     actionType: "drama",
     raw: d,
   }))
+// The ranking is at work level; completed seasons qualify a series even when
+// another season is still scheduled or being watched.
+export const getAnimeViewingUnits = (anime: Anime): (Anime | Season)[] =>
+  anime.seasons?.length ? anime.seasons : [anime]
+export const isWatchedAnime = (anime: Anime) =>
+  getAnimeViewingUnits(anime).some((unit) => unit.status === "視聴済み")
+export const isWatchedMovie = (movie: Movie) => movie.status === "鑑賞済み"
+export const isWatchedDrama = (drama: Drama) => drama.status === "視聴済み"
+
 export const emptyRankings = (): VideoRankings => ({
   movies: [],
   dramas: [],
+  animes: [],
   overall: [],
 })
 function orderedIds(raw: unknown, ids: string[]) {
@@ -214,9 +226,11 @@ export function reconcileRankings(
   raw: Partial<VideoRankings> | undefined,
   movies: Movie[],
   dramas: Drama[],
+  animes: Anime[] = [],
 ): VideoRankings {
-  const m = movies.map((x) => x.id),
-    d = dramas.map((x) => x.id)
+  const m = movies.filter(isWatchedMovie).map((x) => x.id),
+    d = dramas.filter(isWatchedDrama).map((x) => x.id),
+    a = animes.filter(isWatchedAnime).map((x) => x.id)
   const all = [
     ...m.map((id) => ({ kind: "movie" as const, id })),
     ...d.map((id) => ({ kind: "drama" as const, id })),
@@ -231,6 +245,7 @@ export function reconcileRankings(
   return {
     movies: orderedIds(raw?.movies, m),
     dramas: orderedIds(raw?.dramas, d),
+    animes: orderedIds(raw?.animes, a),
     overall: keys.map((k) => map.get(k)!),
   }
 }

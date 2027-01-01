@@ -532,4 +532,4 @@ export interface Drama {
   createdAt: string;
   updatedAt: string;
 }
-export interface VideoRankings { movies: string[]; dramas: string[]; overall: { kind: 'movie' | 'drama'; id: string }[] }
+export interface VideoRankings { movies: string[]; dramas: string[]; animes: string[]; overall: { kind: 'movie' | 'drama'; id: string }[] }
